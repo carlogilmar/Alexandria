@@ -426,7 +426,14 @@ numbered, applied at startup. To add one:
 4. Run `pnpm tauri dev` once to confirm migrations apply cleanly on
    your machine.
 
-Last updated: end of Sprint 75 (The HUB — a new `hub` destination: an editable, tabbed knowledge index the
+Last updated: end of Sprint 76 (The WEEK PLANNER AS A BOARD — `PlannerView.svelte` reshaped from stacked vertical
+day sections into a kanban with DAY COLUMNS (Backlog · Mon–Fri, side by side, flex-fill + horizontal scroll, each
+column scrolls on its own, like FeedbackBoardView). Chosen over status columns (author: tasks replaced boards for
+tracking ticket WIP, so the planner borrows the board structure; status rides on the card). Cards WRAP (line-clamp-4,
+which preserves Sprint 74's full-text goal) + pills for In progress (amber, + amber left border), tracked time
+(`fmtWork(liveWorkSeconds)`), tags; "＋ Add a task…" at each column bottom. Collapse/Expand-all removed. CSS
+`.planner-sec*`→`.planner-col*` (DnD drop target `.planner-col[data-day]`). Frontend-only, no backend/store change;
+svelte-check + build pass. See documentation/SPRINT76.md. — earlier: Sprint 75 (The HUB — a new `hub` destination: an editable, tabbed knowledge index the
 user curates, distinct from Home (untouched) and the auto Library. Tabs are their OWN ENTITY (`hub_pages`),
 separate from notes — never in Library/pins/search. Migration `0031_hub.sql`: `hub_pages(id,title,body,
 position,created_at,updated_at)` (one row per tab, each a full markdown doc) + single-row `hub_meta(title,
@@ -452,7 +459,7 @@ backlog, with their todos + tag links (grouped client-side). Store `planner` vie
 `loadWeek`; planning WRITES reuse existing plumbing — `addWeekTask(date,text)` = `createList`(idempotent per
 date) + `createTodo` (a day's list is created only on first add, never by viewing), `addWeekBacklogTask`,
 `moveWeekTask(todoId, date|"backlog")` via `move_todo`, `toggleWeekTodo`; each reloads the week +
-refreshLists. `PlannerView.svelte`: Mon–Fri full-width stacked sections + a distinct accent-tinted dashed
+refreshLists. `PlannerView.svelte` (board since Sprint 76): Mon–Fri full-width stacked sections + a distinct accent-tinted dashed
 BACKLOG section; today highlighted (ring + pill), past dimmed; compact single-line task rows (ellipsis, full
 text on hover/click, `taskTitleHtml` badges, tags, grip); a bold accent count pill per section; pointer DRAG
 & DROP between days/backlog (floating ghost + drop highlight, like the kanban); inline ＋add per day; checkbox

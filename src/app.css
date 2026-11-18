@@ -2485,26 +2485,24 @@ html.dark .md-stages-modal-close {
 
 /* Week planner — gray day panels + white task cards (theme-aware), so tasks
    read as distinct objects instead of a flat white expanse. */
-.planner-sec {
+.planner-col {
   border: 1px solid #e6e9ef;
   background: #eef0f4;
   border-radius: 14px;
 }
-html.dark .planner-sec { border-color: #242b36; background: #141a22; }
-.planner-sec.is-past { opacity: 0.72; }
-.planner-sec.is-today {
+html.dark .planner-col { border-color: #242b36; background: #141a22; }
+.planner-col.is-past { opacity: 0.72; }
+.planner-col.is-today {
   background: color-mix(in srgb, var(--accent, #4f46e5) 8%, #eef0f4);
   border-color: color-mix(in srgb, var(--accent, #4f46e5) 45%, transparent);
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent, #4f46e5) 15%, transparent);
 }
-html.dark .planner-sec.is-today { background: color-mix(in srgb, var(--accent, #4f46e5) 15%, #141a22); }
-.planner-sec.is-backlog {
+html.dark .planner-col.is-today { background: color-mix(in srgb, var(--accent, #4f46e5) 15%, #141a22); }
+.planner-col.is-backlog {
   background: color-mix(in srgb, var(--accent, #4f46e5) 6%, #eef0f4);
   border: 1px dashed color-mix(in srgb, var(--accent, #4f46e5) 32%, transparent);
 }
-html.dark .planner-sec.is-backlog { background: color-mix(in srgb, var(--accent, #4f46e5) 13%, #141a22); }
-.planner-head { cursor: pointer; }
-.planner-head:hover { background: color-mix(in srgb, currentColor 5%, transparent); }
+html.dark .planner-col.is-backlog { background: color-mix(in srgb, var(--accent, #4f46e5) 13%, #141a22); }
 
 .planner-chip {
   border: 1px solid #e6e9ef;
@@ -2551,11 +2549,11 @@ body.planner-dragging, body.planner-dragging * { user-select: none !important; c
   text-overflow: ellipsis;
 }
 html.dark .planner-ghost { background: #151a23; color: #e7ecf3; }
-.planner-sec.drop {
+.planner-col.drop {
   border-color: var(--accent, #4f46e5) !important;
   background: color-mix(in srgb, var(--accent, #4f46e5) 9%, var(--surface, #fff)) !important;
 }
-html.dark .planner-sec.drop {
+html.dark .planner-col.drop {
   background: color-mix(in srgb, var(--accent, #4f46e5) 14%, #0d1017) !important;
 }
 
