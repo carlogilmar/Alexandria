@@ -270,6 +270,8 @@ pub struct VoiceNote {
     pub path: String,
     pub duration_ms: i64,
     pub created_at: String,
+    /// First time the note was played (Sprint 77); None = unheard.
+    pub played_at: Option<String>,
 }
 
 // Passwords vault (Sprint 41). `SecretMeta` is the safe listing shape — id +

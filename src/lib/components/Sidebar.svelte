@@ -78,24 +78,6 @@
     return candidates.reduce((a, b) => (b.id < a.id ? b : a));
   });
 
-  // Total tasks planned across the current week (Mon–Fri) — shown on the Planner
-  // button. Uses the list summaries already in the store (backlog is excluded
-  // from `app.lists`).
-  let weekTotal = $derived.by(() => {
-    const d = new Date(today + "T00:00:00");
-    const mon = new Date(d);
-    mon.setDate(d.getDate() - ((d.getDay() + 6) % 7));
-    const keys = new Set<string>();
-    for (let i = 0; i < 5; i++) {
-      const x = new Date(mon);
-      x.setDate(mon.getDate() + i);
-      keys.add(`${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`);
-    }
-    return app.lists
-      .filter((l) => !l.archived && keys.has(l.date))
-      .reduce((s, l) => s + (l.total || 0), 0);
-  });
-
   // ----- Unified Pinned list (Sprint 49) -----
   type PinKind = "note" | "blueprint" | "storyboard" | "board" | "flashcard";
   type Pin = {
@@ -252,7 +234,8 @@
     title="The Hub — your editable knowledge index"
     use:reveal={{ delay: 55 }}
   >
-    <svg viewBox="0 0 20 20" fill="currentColor" class="h-5 w-5 shrink-0"><path d="M3 5a2 2 0 012-2h3l2 2h4a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2V5z"/></svg>
+    <!-- Open-book glyph (knowledge index) — distinct from the "+ New" button. -->
+    <svg viewBox="0 0 20 20" fill="currentColor" class="h-5 w-5 shrink-0"><path d="M9 4.8C7.6 3.9 5.6 3.5 3.5 3.6a1 1 0 00-.9 1v9.6a1 1 0 001.1 1c1.9-.1 3.7.3 5.3 1.2V4.8zM11 16.4c1.6-.9 3.4-1.3 5.3-1.2a1 1 0 001.1-1V4.6a1 1 0 00-.9-1c-2.1-.1-4.1.3-5.5 1.2v11.6z"/></svg>
     The Hub
   </button>
 
@@ -279,58 +262,51 @@
         </button>
       {/each}
     {:else}
-      <!-- Today · Backlog · Planner — grouped icon buttons (tooltip = label) -->
+      <!-- Today · Week — two LABELLED buttons with distinct glyphs: a single day
+           tile (today's date number) vs a five-column week. The backlog lives
+           in the Planner now (and the palette), so it has no button here. -->
       {@const todayActive = app.view === "list" && todaysList != null && app.selected?.id === todaysList.id}
-      {@const backlogActive = app.view === "list" && (app.selected?.isBacklog ?? false)}
       {@const plannerActive = app.view === "planner"}
-      {@const navBase = "relative flex h-11 flex-1 items-center justify-center rounded-xl border transition-colors"}
-      {@const navOn = "border-blue-500 bg-blue-50 dark:border-blue-500 dark:bg-blue-950"}
+      {@const navBase = "relative flex h-12 flex-1 items-center gap-2.5 rounded-xl border px-3 text-left transition-colors"}
       {@const navOff = "border-neutral-200 bg-white hover:bg-neutral-100 dark:border-neutral-700 dark:bg-neutral-900 dark:hover:bg-neutral-800"}
       <div class="mb-3 flex gap-2" use:reveal={{ delay: 110 }}>
         <button
           type="button"
-          class="{navBase} {todayActive ? navOn : navOff}"
+          class="{navBase} {todayActive ? 'border-blue-500 bg-blue-50 dark:border-blue-500 dark:bg-blue-950' : navOff}"
           onclick={() => (todaysList ? app.select(todaysList.id) : app.newList())}
           title={todaysList ? `Today's list — ${todaysList.done}/${todaysList.total === 0 ? "—" : todaysList.total} done` : "Create today's list"}
           aria-label="Today's list"
         >
-          <svg viewBox="0 0 20 20" fill="currentColor" class="h-5 w-5 text-blue-600 dark:text-blue-300"><path fill-rule="evenodd" d="M6 2a1 1 0 011 1v1h6V3a1 1 0 112 0v1h1a2 2 0 012 2v10a2 2 0 01-2 2H4a2 2 0 01-2-2V6a2 2 0 012-2h1V3a1 1 0 011-1zm-1 6v9h10V8H5z" clip-rule="evenodd"/></svg>
-          {#if todaysList && todaysList.total > 0}
-            <span class="absolute right-1 top-1 min-w-[16px] rounded-full bg-blue-600 px-1 text-center text-[10px] font-bold leading-4 text-white dark:bg-blue-500">{todaysList.total}</span>
-          {/if}
+          <!-- Day tile: today's date number -->
+          <span class="flex h-8 w-7 shrink-0 flex-col overflow-hidden rounded-md border border-blue-200 bg-white text-center dark:border-blue-800 dark:bg-neutral-900">
+            <span class="h-2 bg-blue-600 dark:bg-blue-500"></span>
+            <span class="flex-1 text-[13px] font-bold leading-[22px] tabular-nums text-blue-700 dark:text-blue-300">{new Date().getDate()}</span>
+          </span>
+          <span class="text-[13px] font-semibold text-neutral-800 dark:text-neutral-100">Today</span>
         </button>
 
         <button
           type="button"
-          class="{navBase} {backlogActive ? navOn : navOff}"
-          onclick={() => app.openBacklog()}
-          title={app.backlogPending > 0 ? `Backlog — ${app.backlogPending} pending` : "Backlog"}
-          aria-label="Backlog"
-        >
-          <svg viewBox="0 0 20 20" fill="currentColor" class="h-5 w-5 text-violet-600 dark:text-violet-300"><path d="M3 4a1 1 0 011-1h12a1 1 0 011 1v3a1 1 0 01-1 1H4a1 1 0 01-1-1V4z"/><path fill-rule="evenodd" d="M3 10a1 1 0 011-1h12a1 1 0 011 1v6a1 1 0 01-1 1H4a1 1 0 01-1-1v-6zm4 2a1 1 0 011-1h4a1 1 0 110 2H8a1 1 0 01-1-1z" clip-rule="evenodd"/></svg>
-          {#if app.backlogPending > 0}
-            <span class="absolute right-1 top-1 min-w-[16px] rounded-full bg-violet-600 px-1 text-center text-[10px] font-bold leading-4 text-white dark:bg-violet-500">{app.backlogPending}</span>
-          {/if}
-        </button>
-
-        <button
-          type="button"
-          class="{navBase} {plannerActive ? navOn : navOff}"
+          class="{navBase} {plannerActive ? 'border-teal-500 bg-teal-50 dark:border-teal-500 dark:bg-teal-950' : navOff}"
           onclick={() => app.openPlanner()}
-          title="Week planner — plan Mon–Fri (⌘0)"
+          title="Week planner — Mon–Fri + backlog (⌘0)"
           aria-label="Week planner"
         >
-          <svg viewBox="0 0 20 20" fill="currentColor" class="h-5 w-5 text-teal-600 dark:text-teal-300"><path d="M6 2a1 1 0 00-1 1v1H4a2 2 0 00-2 2v10a2 2 0 002 2h12a2 2 0 002-2V6a2 2 0 00-2-2h-1V3a1 1 0 10-2 0v1H7V3a1 1 0 00-1-1zM4 8h12v8H4V8zm2 2a1 1 0 000 2h3a1 1 0 100-2H6z"/></svg>
-          {#if weekTotal > 0}
-            <span class="absolute right-1 top-1 min-w-[16px] rounded-full bg-teal-600 px-1 text-center text-[10px] font-bold leading-4 text-white dark:bg-teal-500">{weekTotal}</span>
-          {/if}
+          <!-- Week glyph: five day columns -->
+          <span class="flex h-8 w-7 shrink-0 items-end justify-center gap-[2px] rounded-md border border-teal-200 bg-white px-[3px] pb-[4px] pt-[6px] dark:border-teal-800 dark:bg-neutral-900">
+            {#each [10, 16, 12, 18, 8] as h, i (i)}
+              <span class="w-[3px] rounded-sm bg-teal-500 dark:bg-teal-400" style="height:{h}px"></span>
+            {/each}
+          </span>
+          <span class="text-[13px] font-semibold text-neutral-800 dark:text-neutral-100">Week</span>
         </button>
       </div>
 
-      <!-- + Add -->
-      <button type="button" title="Add a new entity — ⌘2" class="add-btn btn-accent mb-4 flex w-full items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-sm font-semibold shadow-sm transition-[transform,box-shadow] hover:shadow-md active:translate-y-px" onclick={() => (app.addModalOpen = true)} use:reveal={{ delay: 190 }}>
-        <svg viewBox="0 0 20 20" fill="currentColor" class="h-4 w-4"><path fill-rule="evenodd" d="M10 3a1 1 0 011 1v5h5a1 1 0 110 2h-5v5a1 1 0 11-2 0v-5H4a1 1 0 110-2h5V4a1 1 0 011-1z" clip-rule="evenodd" /></svg>
-        Add
+      <!-- + New — deliberately a quiet dashed OUTLINE so it never reads like
+           the filled Hub button above. -->
+      <button type="button" title="Create a new note, blueprint, board… — ⌘2" class="add-btn mb-4 flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-neutral-300 px-2 py-2 text-sm font-medium text-neutral-600 transition-colors hover:border-solid hover:bg-white hover:text-neutral-900 dark:border-neutral-600 dark:text-neutral-300 dark:hover:bg-neutral-800 dark:hover:text-neutral-100" onclick={() => (app.addModalOpen = true)} use:reveal={{ delay: 190 }}>
+        <svg viewBox="0 0 20 20" fill="currentColor" class="h-4 w-4" style="color: var(--accent,#4f46e5)"><path fill-rule="evenodd" d="M10 3a1 1 0 011 1v5h5a1 1 0 110 2h-5v5a1 1 0 11-2 0v-5H4a1 1 0 110-2h5V4a1 1 0 011-1z" clip-rule="evenodd" /></svg>
+        New…
       </button>
 
       <!-- Pinned (unified, drag-to-reorder) -->

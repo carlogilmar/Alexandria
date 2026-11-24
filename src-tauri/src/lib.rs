@@ -113,6 +113,7 @@ pub fn run() {
             commands::voice_notes::add_voice_note,
             commands::voice_notes::list_voice_notes,
             commands::voice_notes::delete_voice_note,
+            commands::voice_notes::mark_voice_note_played,
             commands::secrets::vault_status,
             commands::secrets::vault_setup,
             commands::secrets::vault_unlock,

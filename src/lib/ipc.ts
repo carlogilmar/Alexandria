@@ -717,6 +717,7 @@ export type VoiceNote = {
   path: string;
   durationMs: number;
   createdAt: string;
+  playedAt: string | null; // Sprint 77 — null = unheard
 };
 export const voiceNoteSrc = (path: string) => convertFileSrc(path);
 export const addVoiceNote = (
@@ -727,6 +728,8 @@ export const addVoiceNote = (
 export const listVoiceNotes = () => invoke<VoiceNote[]>("list_voice_notes");
 export const deleteVoiceNote = (id: number) =>
   invoke<void>("delete_voice_note", { id });
+export const markVoiceNotePlayed = (id: number) =>
+  invoke<VoiceNote>("mark_voice_note_played", { id });
 
 // Storyboards (Sprint 43)
 export type StoryboardNodeKind = "box" | "icon" | "header" | "comment";

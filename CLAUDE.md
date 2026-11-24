@@ -45,8 +45,9 @@ cd src-tauri && cargo check          # backend type check
 cd src-tauri && cargo test --lib     # backend tests (see "Known quirks")
 ```
 
-Run `pnpm tauri dev` once before committing to ensure migrations apply
-to your local DB.
+The author runs `pnpm tauri dev` before committing to make sure migrations
+apply to the local DB. **Claude sessions must not run `pnpm tauri dev` or
+`pnpm dev`.** Leave launching and live-checking the app to the author.
 
 ## Repo layout
 
@@ -407,8 +408,13 @@ numbered, applied at startup. To add one:
 - **Plan first for non-trivial changes.** Write a SPRINT doc in
   `documentation/` before coding the feature. Existing sprints are the
   template — keep them honest about tradeoffs.
+- **Don't run the app yourself (Claude sessions).** Never start
+  `pnpm tauri dev` / `pnpm dev` (or anything that serves the app on port
+  1420). The author runs the app and checks the live behavior personally.
+  Your verification stops at cargo check / cargo test / svelte-check /
+  `pnpm build`. In your summary, say which parts need a live check.
 - **Test the round trip.** After any DB or IPC change: cargo check +
-  svelte-check + manually load the affected view.
+  svelte-check, then hand off to the author to load the affected view.
 - **Don't try to fix xyflow zoom pixelation with CSS** — we've tried
   every CSS hint over multiple sprints (Sprint 9-11 history). The only
   fix is SVG content. Take the tradeoff.
@@ -423,8 +429,8 @@ numbered, applied at startup. To add one:
    anything canvas / kanban / activity-related.
 3. Open `src/lib/stores/app.svelte.ts` and `BlueprintEditor.svelte`. These
    two files encode most of the architectural choices.
-4. Run `pnpm tauri dev` once to confirm migrations apply cleanly on
-   your machine.
+4. Don't launch the app. The author runs `pnpm tauri dev` and checks
+   that migrations apply and that the change works (see "When developing").
 
 Last updated: end of Sprint 76 (The WEEK PLANNER AS A BOARD — `PlannerView.svelte` reshaped from stacked vertical
 day sections into a kanban with DAY COLUMNS (Backlog · Mon–Fri, side by side, flex-fill + horizontal scroll, each

@@ -52,6 +52,7 @@ import {
   addVoiceNote as addVoiceNoteIpc,
   listVoiceNotes,
   deleteVoiceNote as deleteVoiceNoteIpc,
+  markVoiceNotePlayed as markVoiceNotePlayedIpc,
   type VoiceNote,
   listStoryboards,
   createStoryboard as createStoryboardIpc,
@@ -2122,6 +2123,18 @@ class AppStore {
     this.recordingMicLabel = "";
   }
 
+  // First play of a note stamps `played_at` (stops the orb's "unheard" pulse).
+  async markVoiceNotePlayed(id: number) {
+    const v = this.voiceNotes.find((x) => x.id === id);
+    if (!v || v.playedAt) return;
+    try {
+      const updated = await markVoiceNotePlayedIpc(id);
+      this.voiceNotes = this.voiceNotes.map((x) => (x.id === id ? updated : x));
+    } catch {
+      /* non-critical */
+    }
+  }
+
   async deleteVoiceNote(id: number) {
     try {
       await deleteVoiceNoteIpc(id);
@@ -2730,6 +2743,17 @@ class AppStore {
     if (!t) return;
     const list = await createList(defaultListTitleForDate(date), date);
     await createTodo(list.id, t);
+    await this.reloadWeek();
+    await this.refreshLists();
+  }
+
+  // Planner: take (or retake) the camera check-in for a day. The click is
+  // explicit, so it may create that day's list (idempotent per date) — the same
+  // rule as adding a task there; viewing the week never creates one.
+  async captureDayCheckin(date: string) {
+    if (this.capturingCheckin) return;
+    const list = await createList(defaultListTitleForDate(date), date);
+    await this.captureListCheckin(list.id);
     await this.reloadWeek();
     await this.refreshLists();
   }

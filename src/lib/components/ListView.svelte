@@ -2,10 +2,12 @@
   import { fade } from "svelte/transition";
   import { flip } from "svelte/animate";
   import { app } from "$lib/stores/app.svelte";
-  import { checkinSrc, voiceNoteSrc, type Todo } from "$lib/ipc";
+  import { checkinSrc, type Todo } from "$lib/ipc";
   import TodoRow from "$lib/components/TodoRow.svelte";
   import IdChip from "$lib/components/IdChip.svelte";
   import CheckinLightbox from "$lib/components/CheckinLightbox.svelte";
+  import VoiceOrb from "$lib/components/VoiceOrb.svelte";
+  import { parseSqlUtc } from "$lib/tasktime";
 
   let quickAddText = $state("");
   let dragId = $state<number | null>(null);
@@ -22,6 +24,9 @@
   let listVoiceNotes = $derived(
     app.selected ? app.voiceNotes.filter((v) => v.listId === app.selected!.id) : [],
   );
+  // The full voice-note list (with delete) is tucked away; the header orb plays
+  // the latest note. Clicking the orb's label expands the list.
+  let voiceListOpen = $state(false);
   let recordingThis = $derived(
     app.selected != null && app.recordingListId === app.selected.id,
   );
@@ -80,6 +85,7 @@
   $effect(() => {
     if (app.selected) {
       checkinOpen = false;
+      voiceListOpen = false;
       queueMicrotask(() => qaInput?.focus());
     }
   });
@@ -394,7 +400,23 @@
       </div>
     </header>
 
-    {#if !isBacklog && (listVoiceNotes.length > 0 || recordingThis)}
+    {#if !isBacklog && listVoiceNotes.length > 0}
+      <!-- Voice-note orb on its own row (keeps the header uncluttered): plays
+           the latest note, breathes until first played; the label expands the
+           full list. -->
+      <div class="mb-5 flex justify-center">
+        <VoiceOrb
+          note={listVoiceNotes[0]}
+          size="xl"
+          label
+          labelSide="below"
+          labelHint={listVoiceNotes.length > 1 ? `· ${listVoiceNotes.length} ${voiceListOpen ? "▴" : "▾"}` : voiceListOpen ? "▴" : "▾"}
+          onLabelClick={() => (voiceListOpen = !voiceListOpen)}
+        />
+      </div>
+    {/if}
+
+    {#if !isBacklog && ((voiceListOpen && listVoiceNotes.length > 0) || recordingThis)}
       <div class="mb-5 space-y-2">
         {#if recordingThis}
           <div class="flex items-center gap-2 rounded-lg border border-red-300/60 bg-red-50 px-3 py-2 text-xs font-medium text-red-600 dark:border-red-800/50 dark:bg-red-950/30 dark:text-red-300">
@@ -406,16 +428,22 @@
             <span class="ml-auto shrink-0 text-[11px] opacity-70">press Stop to save</span>
           </div>
         {/if}
+        {#if voiceListOpen}
         {#each listVoiceNotes as v (v.id)}
-          <div class="flex items-center gap-3 rounded-lg border border-neutral-200/70 bg-white/60 px-3 py-2 dark:border-neutral-700/60 dark:bg-neutral-900/40">
-            <svg viewBox="0 0 20 20" fill="currentColor" class="h-4 w-4 shrink-0 text-neutral-400"><path d="M10 2a3 3 0 00-3 3v5a3 3 0 006 0V5a3 3 0 00-3-3z"/><path d="M5.5 9.5a.75.75 0 011.5 0 3 3 0 006 0 .75.75 0 011.5 0 4.5 4.5 0 01-3.75 4.44V16h2a.75.75 0 010 1.5h-5.5a.75.75 0 010-1.5h2v-2.06A4.5 4.5 0 015.5 9.5z"/></svg>
-            <audio controls preload="none" src={voiceNoteSrc(v.path)} class="h-8 min-w-0 flex-1"></audio>
+          <div class="flex items-center gap-3 rounded-lg border border-neutral-200/70 bg-white/60 px-2 py-1.5 dark:border-neutral-700/60 dark:bg-neutral-900/40">
+            <VoiceOrb note={v} size="sm" />
+            <span class="text-sm text-neutral-700 dark:text-neutral-200">
+              {parseSqlUtc(v.createdAt)?.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }) ?? ""}
+            </span>
             {#if v.durationMs > 0}
-              <span class="shrink-0 text-[11px] tabular-nums text-neutral-400">{fmtDuration(v.durationMs)}</span>
+              <span class="text-xs tabular-nums text-neutral-400">{fmtDuration(v.durationMs)}</span>
+            {/if}
+            {#if !v.playedAt}
+              <span class="rounded-full px-1.5 py-0.5 text-[10px] font-semibold" style="color: var(--accent,#4f46e5); background: color-mix(in srgb, var(--accent,#4f46e5) 14%, transparent)">new</span>
             {/if}
             <button
               type="button"
-              class="shrink-0 rounded p-1 text-neutral-400 transition-colors hover:bg-red-50 hover:text-red-500 dark:hover:bg-red-950/40 dark:hover:text-red-400"
+              class="ml-auto shrink-0 rounded p-1 text-neutral-400 transition-colors hover:bg-red-50 hover:text-red-500 dark:hover:bg-red-950/40 dark:hover:text-red-400"
               title="Delete voice note"
               aria-label="Delete voice note"
               onclick={() => app.deleteVoiceNote(v.id)}
@@ -424,6 +452,7 @@
             </button>
           </div>
         {/each}
+        {/if}
       </div>
     {/if}
 

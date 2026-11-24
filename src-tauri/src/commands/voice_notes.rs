@@ -22,7 +22,7 @@ pub async fn add_voice_note(
     sqlx::query_as::<_, VoiceNote>(
         "INSERT INTO voice_notes (list_id, path, duration_ms, created_at)
          VALUES (?1, ?2, ?3, datetime('now'))
-         RETURNING id, list_id, path, duration_ms, created_at",
+         RETURNING id, list_id, path, duration_ms, created_at, played_at",
     )
     .bind(list_id)
     .bind(path.trim())
@@ -35,7 +35,7 @@ pub async fn add_voice_note(
 #[tauri::command]
 pub async fn list_voice_notes(state: State<'_, AppState>) -> AppResult<Vec<VoiceNote>> {
     sqlx::query_as::<_, VoiceNote>(
-        "SELECT id, list_id, path, duration_ms, created_at FROM voice_notes
+        "SELECT id, list_id, path, duration_ms, created_at, played_at FROM voice_notes
           ORDER BY created_at DESC, id DESC",
     )
     .fetch_all(&state.pool)
@@ -62,6 +62,25 @@ pub async fn delete_voice_note(state: State<'_, AppState>, id: i64) -> AppResult
     Ok(())
 }
 
+/// Stamp `played_at` the first time a note is played (later plays keep the
+/// original timestamp). Returns the updated row.
+#[tauri::command]
+pub async fn mark_voice_note_played(state: State<'_, AppState>, id: i64) -> AppResult<VoiceNote> {
+    mark_played(&state.pool, id).await
+}
+
+pub async fn mark_played(pool: &sqlx::SqlitePool, id: i64) -> AppResult<VoiceNote> {
+    sqlx::query_as::<_, VoiceNote>(
+        "UPDATE voice_notes SET played_at = COALESCE(played_at, datetime('now'))
+          WHERE id = ?1
+          RETURNING id, list_id, path, duration_ms, created_at, played_at",
+    )
+    .bind(id)
+    .fetch_optional(pool)
+    .await?
+    .ok_or_else(|| AppError::NotFound(format!("voice note {id}")))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -78,7 +97,7 @@ mod tests {
                 .unwrap();
         }
         let rows: Vec<VoiceNote> = sqlx::query_as(
-            "SELECT id, list_id, path, duration_ms, created_at FROM voice_notes ORDER BY id",
+            "SELECT id, list_id, path, duration_ms, created_at, played_at FROM voice_notes ORDER BY id",
         )
         .fetch_all(&pool)
         .await
@@ -114,10 +133,33 @@ mod tests {
             .await
             .unwrap();
         let row: VoiceNote =
-            sqlx::query_as("SELECT id, list_id, path, duration_ms, created_at FROM voice_notes")
+            sqlx::query_as("SELECT id, list_id, path, duration_ms, created_at, played_at FROM voice_notes")
                 .fetch_one(&pool)
                 .await
                 .unwrap();
         assert_eq!(row.list_id, None);
+    }
+
+    #[tokio::test]
+    async fn mark_played_stamps_once() {
+        let pool = test_pool().await;
+        let id: i64 = sqlx::query_scalar("INSERT INTO voice_notes (list_id, path, duration_ms, created_at) VALUES (NULL, '/tmp/p.m4a', 900, datetime('now')) RETURNING id")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        let fresh: VoiceNote = sqlx::query_as("SELECT id, list_id, path, duration_ms, created_at, played_at FROM voice_notes WHERE id = ?1")
+            .bind(id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(fresh.played_at, None);
+        sqlx::query("UPDATE voice_notes SET played_at = '2026-01-01 00:00:00' WHERE id = ?1")
+            .bind(id)
+            .execute(&pool)
+            .await
+            .unwrap();
+        let again = mark_played(&pool, id).await.unwrap();
+        assert_eq!(again.played_at.as_deref(), Some("2026-01-01 00:00:00"));
+        assert!(mark_played(&pool, 9999).await.is_err());
     }
 }

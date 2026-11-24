@@ -1,6 +1,7 @@
 <script lang="ts">
   import { app } from "$lib/stores/app.svelte";
-  import type { Todo, TodoTag, WeekListInfo } from "$lib/ipc";
+  import { checkinSrc, voiceNoteSrc, type Checkin, type VoiceNote, type Todo, type TodoTag, type WeekListInfo } from "$lib/ipc";
+  import CheckinLightbox from "$lib/components/CheckinLightbox.svelte";
   import { fmtWork, liveWorkSeconds, tagColor, taskTitleHtml } from "$lib/tasktime";
 
   const DOW = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
@@ -54,6 +55,41 @@
     const l = listByDate.get(date);
     return l ? (todosByList.get(l.id) ?? []) : [];
   };
+  // Camera check-ins ("picture of the day"), newest first per day.
+  const checkinsFor = (date: string): Checkin[] => {
+    const l = listByDate.get(date);
+    return l ? app.checkins.filter((c) => c.listId === l.id) : [];
+  };
+  // Voice notes per day (recorded from the daily list) — newest first. The
+  // planner only PLAYS them; recording stays in the list view.
+  const voiceNotesFor = (date: string): VoiceNote[] => {
+    const l = listByDate.get(date);
+    if (!l) return [];
+    return app.voiceNotes
+      .filter((v) => v.listId === l.id)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  };
+  let audio: HTMLAudioElement | null = null;
+  let playingId = $state<number | null>(null);
+  function toggleVoice(note: VoiceNote) {
+    if (playingId === note.id) { audio?.pause(); playingId = null; return; }
+    audio?.pause();
+    audio = new Audio(voiceNoteSrc(note.path));
+    audio.onended = () => (playingId = null);
+    audio.onerror = () => (playingId = null);
+    playingId = note.id;
+    void audio.play().catch(() => (playingId = null));
+    void app.markVoiceNotePlayed(note.id);
+  }
+  $effect(() => () => audio?.pause()); // stop playback when leaving the view
+  const fmtDur = (ms: number) => {
+    const s = Math.round(ms / 1000);
+    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+  };
+
+  let lightboxDate = $state<string | null>(null);
+  let lightboxCheckins = $derived(lightboxDate ? checkinsFor(lightboxDate) : []);
+
   let backlogTodos = $derived(backlogList ? (todosByList.get(backlogList.id) ?? []) : []);
 
   let rangeLabel = $derived(
@@ -137,7 +173,7 @@
 
   {#snippet column(key: string, label: string, dateLabel: string, todos: Todo[], isBacklog: boolean, isToday: boolean, isPast: boolean)}
     <section
-      class="planner-col flex min-w-[220px] flex-1 basis-0 flex-col text-neutral-700 transition-colors dark:text-neutral-300 {isToday ? 'is-today' : ''} {isBacklog ? 'is-backlog' : ''} {isPast ? 'is-past' : ''}"
+      class="planner-col flex min-w-[240px] flex-1 basis-0 flex-col text-neutral-700 transition-colors dark:text-neutral-300 {isToday ? 'is-today' : ''} {isBacklog ? 'is-backlog' : ''} {isPast ? 'is-past' : ''}"
       data-day={key}
       aria-label={label}
     >
@@ -148,7 +184,61 @@
         </span>
         <span class="shrink-0 text-[11px] tabular-nums text-neutral-400 dark:text-neutral-500">{dateLabel}</span>
         {#if isToday}<span class="shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-white" style="background: var(--accent,#4f46e5)">Today</span>{/if}
-        <span class="ml-auto shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums" style="color: var(--accent,#4f46e5); background: color-mix(in srgb, var(--accent,#4f46e5) 15%, transparent)">
+        {#if !isBacklog}
+          {@const shots = checkinsFor(key)}
+          {#if shots.length > 0}
+            <!-- Miniature of the day's picture; click to enlarge. -->
+            <button
+              type="button"
+              class="relative ml-auto h-7 w-7 shrink-0 overflow-hidden rounded-md border border-neutral-200/80 shadow-sm transition-transform hover:scale-110 dark:border-neutral-700/70"
+              title="View the picture of the day"
+              aria-label="View the picture of the day"
+              onclick={() => (lightboxDate = key)}
+            >
+              <img src={checkinSrc(shots[0].path)} alt="Check-in" class="h-full w-full object-cover" />
+            </button>
+          {/if}
+          {@const voices = voiceNotesFor(key)}
+          {#if voices.length > 0}
+            {@const v = voices[0]}
+            <!-- Play the day's latest voice note (recorded from the daily list). -->
+            <button
+              type="button"
+              class="relative grid h-7 w-7 shrink-0 place-items-center rounded-md transition-colors {shots.length > 0 ? '' : 'ml-auto'} {playingId === v.id ? 'text-white' : 'text-neutral-500 hover:bg-black/5 hover:text-neutral-800 dark:text-neutral-400 dark:hover:bg-white/10 dark:hover:text-neutral-100'}"
+              style={playingId === v.id ? "background: var(--accent,#4f46e5)" : ""}
+              title={playingId === v.id ? "Stop" : `Play voice note (${fmtDur(v.durationMs)})${voices.length > 1 ? ` — latest of ${voices.length}` : ""}`}
+              aria-label={playingId === v.id ? "Stop voice note" : "Play voice note"}
+              onclick={() => toggleVoice(v)}
+            >
+              {#if playingId === v.id}
+                <svg viewBox="0 0 20 20" fill="currentColor" class="h-3.5 w-3.5"><rect x="5" y="5" width="10" height="10" rx="1.5"/></svg>
+              {:else}
+                <svg viewBox="0 0 20 20" fill="currentColor" class="h-4 w-4"><path d="M10 2a3 3 0 00-3 3v5a3 3 0 006 0V5a3 3 0 00-3-3z"/><path d="M5 9.5a.75.75 0 00-1.5 0 6.5 6.5 0 005.75 6.46V18a.75.75 0 001.5 0v-2.04A6.5 6.5 0 0016.5 9.5a.75.75 0 00-1.5 0 5 5 0 01-10 0z"/></svg>
+              {/if}
+              {#if voices.length > 1}
+                <span class="absolute -right-1 -top-1 rounded-full bg-neutral-700 px-1 text-[9px] font-bold leading-tight text-white dark:bg-neutral-300 dark:text-neutral-900">{voices.length}</span>
+              {/if}
+            </button>
+          {/if}
+          {#if isToday}
+            <!-- Take / retake today's picture (replaces the current one). -->
+            <button
+              type="button"
+              class="grid h-7 w-7 shrink-0 place-items-center rounded-md text-neutral-400 transition-colors hover:bg-black/5 hover:text-neutral-700 disabled:opacity-50 dark:text-neutral-500 dark:hover:bg-white/10 dark:hover:text-neutral-200 {shots.length > 0 || voices.length > 0 ? '' : 'ml-auto'}"
+              disabled={app.capturingCheckin}
+              title={shots.length > 0 ? "Retake the picture of the day" : "Take the picture of the day"}
+              aria-label="Take the picture of the day"
+              onclick={() => app.captureDayCheckin(key)}
+            >
+              {#if app.capturingCheckin}
+                <svg viewBox="0 0 20 20" fill="none" class="h-4 w-4 animate-spin"><circle cx="10" cy="10" r="7" stroke="currentColor" stroke-width="2" stroke-dasharray="34" stroke-dashoffset="10" stroke-linecap="round"/></svg>
+              {:else}
+                <svg viewBox="0 0 20 20" fill="currentColor" class="h-4 w-4"><path d="M4 5a2 2 0 00-2 2v7a2 2 0 002 2h12a2 2 0 002-2V7a2 2 0 00-2-2h-1.382a1 1 0 01-.894-.553l-.448-.894A1 1 0 0011.382 3H8.618a1 1 0 00-.894.553l-.448.894A1 1 0 016.382 5H4z"/><circle cx="10" cy="10.5" r="2.75" fill="none" stroke="white" stroke-width="1.2"/></svg>
+              {/if}
+            </button>
+          {/if}
+        {/if}
+        <span class="shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums {isBacklog || (checkinsFor(key).length === 0 && voiceNotesFor(key).length === 0 && !isToday) ? 'ml-auto' : ''}" style="color: var(--accent,#4f46e5); background: color-mix(in srgb, var(--accent,#4f46e5) 15%, transparent)">
           {#if isBacklog}{todos.length}{:else}{todos.filter((t) => t.completed).length}/{todos.length}{/if}
         </span>
       </header>
@@ -224,3 +314,7 @@
     {/each}
   </div>
 </main>
+
+{#if lightboxDate && lightboxCheckins.length > 0}
+  <CheckinLightbox checkins={lightboxCheckins} onClose={() => (lightboxDate = null)} />
+{/if}
