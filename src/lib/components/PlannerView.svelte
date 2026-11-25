@@ -183,7 +183,6 @@
           {label}
         </span>
         <span class="shrink-0 text-[11px] tabular-nums text-neutral-400 dark:text-neutral-500">{dateLabel}</span>
-        {#if isToday}<span class="shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-white" style="background: var(--accent,#4f46e5)">Today</span>{/if}
         {#if !isBacklog}
           {@const shots = checkinsFor(key)}
           {#if shots.length > 0}

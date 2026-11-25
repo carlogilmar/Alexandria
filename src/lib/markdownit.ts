@@ -8,7 +8,7 @@ import { iconByShortcode, iconInlineSvg } from "$lib/storyIcons";
 import { cardAccent } from "$lib/cardColors";
 import { tagHue } from "$lib/badges";
 import { parseStages } from "$lib/stages";
-import type { FeedbackColumn, FeedbackCardSummary } from "$lib/ipc";
+import type { BlueprintEdge, BlueprintNode, FeedbackColumn, FeedbackCardSummary } from "$lib/ipc";
 import { renderMermaid } from "$lib/mermaid";
 import hljs from "highlight.js/lib/core";
 import elixir from "highlight.js/lib/languages/elixir";
@@ -171,6 +171,11 @@ export function createMarkdownIt(): MarkdownIt {
     if (info === "stages" || info.startsWith("stages ")) {
       return renderStages(tokens[idx].content, rawInfo.slice(6).trim(), md);
     }
+    // ```slides [title] → a centred-text slide deck (Sprint 79); `---` between
+    // slides. Navigation is a delegated listener (installSlides).
+    if (info === "slides" || info.startsWith("slides ")) {
+      return renderSlides(tokens[idx].content, rawInfo.slice(6).trim(), md);
+    }
     if (info === "timeline" || info.startsWith("timeline ")) {
       return renderTimeline(tokens[idx].content, rawInfo.slice(8).trim(), md, env);
     }
@@ -263,6 +268,7 @@ export function createMarkdownIt(): MarkdownIt {
   installGifSave();
   installSectionToggle();
   installTabSwitch();
+  installSlides();
 
   return md;
 }
@@ -1815,12 +1821,16 @@ function addBoardEmbeds(md: MarkdownIt): void {
         tokens[i + 1].type === "inline" &&
         tokens[i + 2].type === "paragraph_close"
       ) {
-        const m = /^\{\{\s*board[\s:]+(\d+)\s*\}\}$/i.exec(
+        const m = /^\{\{\s*(board|blueprint)[\s:]+(\d+)\s*\}\}$/i.exec(
           tokens[i + 1].content.trim(),
         );
         if (m) {
           const t = new state.Token("html_block", "", 0);
-          t.content = renderBoardEmbed(m[1]);
+          // `{{blueprint N}}` (Sprint 79) → a blueprint preview card.
+          t.content =
+            m[1].toLowerCase() === "blueprint"
+              ? renderBlueprintRef(m[2], tokens[i].map)
+              : renderBoardEmbed(m[2]);
           t.block = true;
           tokens.splice(i, 3, t);
         }
@@ -1908,6 +1918,271 @@ export async function hydrateBoardEmbeds(el: HTMLElement): Promise<void> {
       node.innerHTML = '<div class="md-board-err">Board unavailable</div>';
     }
   }
+}
+
+// ── `{{blueprint N}}` → a blueprint PREVIEW CARD (Sprint 79) ──
+// A placeholder like the board embed; hydrateBlueprintRefs fetches the
+// blueprint and fills in a thumbnail of the diagram + title + counts. The whole
+// card is a <button> the editor's preview click opens (no anchor, so the
+// generic link-chip styling never applies).
+function renderBlueprintRef(idStr: string, map: [number, number] | null): string {
+  const id = parseInt(idStr, 10);
+  if (!Number.isFinite(id)) return "";
+  return withSourceRange(
+    `<div class="md-bpref" data-blueprint="${id}"><div class="md-bpref-loading">Loading blueprint…</div></div>`,
+    map,
+  );
+}
+
+const BPREF_ICON =
+  '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="5" cy="6" r="2"/><circle cx="15" cy="6" r="2"/><circle cx="10" cy="15" r="2"/><path d="M6.5 7.2 8.7 13M13.5 7.2 11.3 13"/></svg>';
+
+function relTime(raw: string): string {
+  const d = new Date(raw.replace(" ", "T") + (/[zZ]|[+-]\d\d:?\d\d$/.test(raw) ? "" : "Z"));
+  if (Number.isNaN(d.getTime())) return "";
+  const now = new Date();
+  const mins = Math.floor((now.getTime() - d.getTime()) / 60000);
+  if (mins < 1) return "just now";
+  if (mins < 60) return `${mins} min ago`;
+  const day = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const days = Math.round((day(now) - day(d)) / 86400000);
+  if (days === 0) return `${Math.floor(mins / 60)} h ago`;
+  if (days === 1) return "yesterday";
+  if (days < 7) return d.toLocaleDateString(undefined, { weekday: "short" });
+  return d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+}
+
+// A tiny, text-free thumbnail of the diagram: frames (dashed), cards (with
+// their colour bar) and straight edges between node centres, fitted to the box.
+// Colours come from CSS classes so it follows light/dark without re-hydrating.
+function blueprintThumbSvg(nodes: BlueprintNode[], edges: BlueprintEdge[]): string {
+  const shown = nodes.filter((n) => n.kind === "card" || n.kind === "frame");
+  if (shown.length === 0)
+    return '<div class="md-bpref-empty">Empty blueprint</div>';
+  const DW = 190;
+  const DH = 82;
+  const box = new Map<number, { x: number; y: number; w: number; h: number }>();
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const n of shown) {
+    const w = n.width ?? DW;
+    const h = n.height ?? DH;
+    box.set(n.id, { x: n.x, y: n.y, w, h });
+    minX = Math.min(minX, n.x);
+    minY = Math.min(minY, n.y);
+    maxX = Math.max(maxX, n.x + w);
+    maxY = Math.max(maxY, n.y + h);
+  }
+  const pad = 60;
+  const vb = `${minX - pad} ${minY - pad} ${maxX - minX + pad * 2} ${maxY - minY + pad * 2}`;
+  const lines = edges
+    .map((e) => {
+      const a = box.get(e.sourceId);
+      const b = box.get(e.targetId);
+      if (!a || !b) return "";
+      return `<path class="e" d="M${a.x + a.w / 2} ${a.y + a.h / 2} L${b.x + b.w / 2} ${b.y + b.h / 2}"/>`;
+    })
+    .join("");
+  const frames = shown
+    .filter((n) => n.kind === "frame")
+    .map((n) => {
+      const b = box.get(n.id)!;
+      return `<rect class="f" x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="14"/>`;
+    })
+    .join("");
+  const cards = shown
+    .filter((n) => n.kind === "card")
+    .map((n) => {
+      const b = box.get(n.id)!;
+      const accent = cardAccent(n.color);
+      return (
+        `<rect class="c" x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="12"/>` +
+        `<rect class="a" x="${b.x}" y="${b.y}" width="9" height="${b.h}" rx="4"${accent ? ` style="fill:${accent}"` : ""}/>`
+      );
+    })
+    .join("");
+  return `<svg viewBox="${vb}" preserveAspectRatio="xMidYMid meet" aria-hidden="true">${frames}${lines}${cards}</svg>`;
+}
+
+function blueprintRefHtml(
+  id: number,
+  title: string,
+  updatedAt: string,
+  nodes: BlueprintNode[],
+  edges: BlueprintEdge[],
+): string {
+  const cards = nodes.filter((n) => n.kind === "card").length;
+  const plural = (n: number, w: string) => `${n} ${n === 1 ? w : w + "s"}`;
+  const when = relTime(updatedAt);
+  const meta = [plural(cards, "card"), plural(edges.length, "connection"), when ? `edited ${when}` : ""]
+    .filter(Boolean)
+    .join(" · ");
+  return (
+    `<button type="button" class="md-bpref-card" data-blueprint-open="${id}" aria-label="Open blueprint ${escHtml(title)}">` +
+    `<span class="md-bpref-thumb">${blueprintThumbSvg(nodes, edges)}</span>` +
+    `<span class="md-bpref-body">` +
+    `<span class="md-bpref-kind">${BPREF_ICON}Blueprint</span>` +
+    `<span class="md-bpref-title">${escHtml(title || "Untitled blueprint")}</span>` +
+    `<span class="md-bpref-meta">${escHtml(meta)}</span>` +
+    `<span class="md-bpref-open">Open blueprint →</span>` +
+    `</span></button>`
+  );
+}
+
+// Fill each `{{blueprint N}}` placeholder. Guarded per placeholder
+// (data-rendered) so the MutationObserver pass doesn't refetch or loop.
+export async function hydrateBlueprintRefs(el: HTMLElement): Promise<void> {
+  const nodes = Array.from(el.querySelectorAll<HTMLElement>(".md-bpref[data-blueprint]"));
+  for (const node of nodes) {
+    const id = Number(node.dataset.blueprint);
+    if (!Number.isFinite(id) || node.dataset.rendered === String(id)) continue;
+    node.dataset.rendered = String(id);
+    try {
+      const { getBlueprint } = await import("$lib/ipc");
+      const st = await getBlueprint(id);
+      node.innerHTML = blueprintRefHtml(
+        id,
+        st.blueprint.title,
+        st.blueprint.updatedAt,
+        st.nodes,
+        st.edges,
+      );
+    } catch {
+      node.innerHTML = `<div class="md-bpref-err">Blueprint ${id} isn't available — it may have been deleted.</div>`;
+    }
+  }
+}
+
+// ── ```slides [title] → a centred-text slide deck (Sprint 79) ──
+// Slides are separated by a line of `---`. In each slide a `# ` line is the big
+// statement and the remaining lines are the smaller text under it (a slide
+// with no `#` line shows all its lines big). Inline markdown works. Rendered
+// synchronously; installSlides drives prev/next/dots/keys/Present.
+function renderSlides(source: string, title: string, md: MarkdownIt): string {
+  const chunks: string[][] = [[]];
+  for (const line of source.split("\n")) {
+    if (/^\s*---\s*$/.test(line)) chunks.push([]);
+    else chunks[chunks.length - 1].push(line);
+  }
+  const slides = chunks
+    .map((ls) => ls.map((l) => l.trim()).filter(Boolean))
+    .filter((ls) => ls.length > 0)
+    .map((ls) => {
+      const bigIdx = ls.findIndex((l) => /^#{1,6}\s+/.test(l));
+      if (bigIdx < 0)
+        return { big: ls.map((l) => md.renderInline(l)).join("<br>"), small: "" };
+      const big = md.renderInline(ls[bigIdx].replace(/^#{1,6}\s+/, ""));
+      const small = ls
+        .filter((_, i) => i !== bigIdx)
+        .map((l) => md.renderInline(l))
+        .join("<br>");
+      return { big, small };
+    });
+  if (slides.length === 0) return "";
+  const n = slides.length;
+  const body = slides
+    .map(
+      (sl, i) =>
+        `<div class="md-slide${i === 0 ? " is-on" : ""}" data-k="${i}" aria-hidden="${i === 0 ? "false" : "true"}">` +
+        `<div class="md-slide-big">${sl.big}</div>` +
+        (sl.small ? `<div class="md-slide-small">${sl.small}</div>` : "") +
+        `</div>`,
+    )
+    .join("");
+  const dots = slides
+    .map(
+      (_, i) =>
+        `<button type="button" class="md-slides-dot${i === 0 ? " is-on" : ""}" data-go="${i}" aria-label="Slide ${i + 1}"></button>`,
+    )
+    .join("");
+  const arrow = (dir: "prev" | "next") =>
+    `<button type="button" class="md-slides-nav md-slides-${dir}" aria-label="${dir === "prev" ? "Previous" : "Next"} slide">` +
+    `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="${dir === "prev" ? "M12.5 4.5 7 10l5.5 5.5" : "M7.5 4.5 13 10l-5.5 5.5"}"/></svg></button>`;
+  return (
+    `<div class="md-slides" data-slides data-i="0" data-n="${n}" tabindex="0" role="region" aria-roledescription="slides" aria-label="${escHtml(title || "Slides")}">` +
+    // No header (author's call): just the stage. The fence title is kept as
+    // the deck's accessible name; Present is a small corner button.
+    `<div class="md-slides-stage">${body}${n > 1 ? arrow("prev") + arrow("next") : ""}` +
+    `<button type="button" class="md-slides-present" aria-label="Present full window" title="Present (Esc to leave)">` +
+    `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3 7V3h4M17 7V3h-4M3 13v4h4M17 13v4h-4"/></svg></button>` +
+    (n > 1 ? `<div class="md-slides-dots">${dots}</div>` : "") +
+    `</div></div>`
+  );
+}
+
+function slidesGo(deck: HTMLElement, to: number): void {
+  const n = Number(deck.dataset.n) || 1;
+  const i = ((to % n) + n) % n;
+  deck.dataset.i = String(i);
+  deck.querySelectorAll<HTMLElement>(".md-slide").forEach((s) => {
+    const on = Number(s.dataset.k) === i;
+    s.classList.toggle("is-on", on);
+    s.setAttribute("aria-hidden", on ? "false" : "true");
+  });
+  deck.querySelectorAll<HTMLElement>(".md-slides-dot").forEach((d) =>
+    d.classList.toggle("is-on", Number(d.dataset.go) === i),
+  );
+}
+function slidesPresent(deck: HTMLElement, on: boolean): void {
+  deck.classList.toggle("is-presenting", on);
+  const b = deck.querySelector(".md-slides-present");
+  if (b) {
+    b.setAttribute("aria-label", on ? "Exit presentation" : "Present full window");
+    b.setAttribute("title", on ? "Exit (Esc)" : "Present (Esc to leave)");
+  }
+  if (on) deck.focus();
+}
+
+// Capture-phase delegated handlers (like installSectionToggle) so deck clicks
+// never trip a surface's click-to-edit. State lives on the deck's DOM; a
+// re-render (edit → preview) starts the deck again at slide 1 — acceptable.
+let slidesInstalled = false;
+function installSlides(): void {
+  if (slidesInstalled || typeof document === "undefined") return;
+  slidesInstalled = true;
+  document.addEventListener(
+    "click",
+    (e) => {
+      const t = e.target as Element | null;
+      const deck = t?.closest?.(".md-slides[data-slides]") as HTMLElement | null;
+      if (!deck) return;
+      const i = Number(deck.dataset.i) || 0;
+      let handled = true;
+      if (t?.closest(".md-slides-prev")) slidesGo(deck, i - 1);
+      else if (t?.closest(".md-slides-next")) slidesGo(deck, i + 1);
+      else if (t?.closest(".md-slides-dot"))
+        slidesGo(deck, Number((t.closest(".md-slides-dot") as HTMLElement).dataset.go));
+      else if (t?.closest(".md-slides-present"))
+        slidesPresent(deck, !deck.classList.contains("is-presenting"));
+      else if (deck.classList.contains("is-presenting") && t?.closest(".md-slides-stage"))
+        slidesGo(deck, i + 1); // presenting: click anywhere advances
+      else handled = false;
+      if (t?.closest("a")) return; // links inside a slide still navigate
+      // Any click inside a deck stays inside it (no click-to-edit underneath).
+      e.stopPropagation();
+      if (handled) e.preventDefault();
+    },
+    true,
+  );
+  document.addEventListener(
+    "keydown",
+    (e) => {
+      const deck = (document.activeElement as Element | null)?.closest?.(
+        ".md-slides[data-slides]",
+      ) as HTMLElement | null;
+      if (!deck) return;
+      const i = Number(deck.dataset.i) || 0;
+      if (e.key === "ArrowRight" || e.key === "PageDown" || (e.key === " " && deck.classList.contains("is-presenting"))) {
+        slidesGo(deck, i + 1);
+      } else if (e.key === "ArrowLeft" || e.key === "PageUp") {
+        slidesGo(deck, i - 1);
+      } else if (e.key === "Escape" && deck.classList.contains("is-presenting")) {
+        slidesPresent(deck, false);
+      } else return;
+      e.preventDefault();
+      e.stopPropagation();
+    },
+    true,
+  );
 }
 
 // ```chart renderer. Same `key: value` line shape as ```cards: `type` / `title`

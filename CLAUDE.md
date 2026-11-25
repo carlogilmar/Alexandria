@@ -128,22 +128,32 @@ mirror · feedback · feedback-board · activity · dashboard · planner · hub 
 blueprints · blueprint · passwords`.
 
 UI labels diverge from internal names where renames happened — the
-internal name stays to avoid touching every callsite. The six primary
+internal name stays to avoid touching every callsite. The primary
 destinations live in `TopNav.svelte`, an icon cluster in a reserved top
-toolbar row of the main column (Sprint 17/18), not the sidebar; shortcuts
-unchanged:
+toolbar row of the main column (Sprint 17/18), not the sidebar.
 
-| Internal | UI label             | Shortcut |
-|----------|----------------------|----------|
-| home     | Home (also logo)     | ⌘1       |
-| blueprints| (no toolbar icon)   | ⌘2 (Sprint 47 — TopNav button removed; ⌘2 still opens the Library pre-filtered to Blueprints) |
-| index    | Library              | ⌘3 (Sprint 47 — Library; `blueprints`/`feedback` views now also render `LibraryView` pre-filtered, and the Library hub icon is active for all of them) |
-| mirror   | The Mirror           | ⌘4 (Sprint 46 — replaced the Garden/Visualization) |
-| feedback | (no toolbar icon)    | ⌘5 (Sprint 47 — TopNav button removed; ⌘5 still opens the Library pre-filtered to Boards) |
-| activity | Activity             | ⌘6       |
-| passwords| Passwords            | ⌘8 (Sprint 41 — encrypted site-password vault) |
+Current shortcuts (Sprint 65's Stream-Deck set, + ⌘9/⌘0/⌘\\ later; the
+source of truth is `handleKeydown` in `routes/+page.svelte` and `HelpModal`):
 
-`TopNav.svelte` also hosts the **back** button (`app.back()`, ⌘[) —
+| Key | Action |
+|-----|--------|
+| ⌘1 | Home |
+| ⌘2 | New… (the AddEntityModal picker) |
+| ⌘3 | The Mirror (`mirror`) |
+| ⌘4 | Activity — camera check-ins (`activity`) |
+| ⌘5 | Passwords (`passwords`) |
+| ⌘6 | Focus mode / screensaver |
+| ⌘7 | Split view |
+| ⌘8 | Random sidebar theme |
+| ⌘9 | Dashboard (`dashboard`) |
+| ⌘0 | Week planner (`planner`) |
+| ⌘\\ | Show / hide the sidebar (Sprint 79) |
+| ⌘K | Command palette · `?` help · Esc dismiss |
+
+The Library (`index`) is reached from the TopNav hub icon / palette; the
+`blueprints` and `feedback` view values also render it pre-filtered.
+
+`TopNav.svelte` also hosts the **back** button (`app.back()`; its ⌘[ shortcut was dropped in Sprint 65) —
 backed by `app.navStack`, a history stack each `select*`/`open*`/`goHome`
 pushes to — plus the theme toggle and the sidebar-tint picker. The
 sidebar is now search + pinned items + footer only.
@@ -425,7 +435,28 @@ numbered, applied at startup. To add one:
 4. Don't launch the app. The author runs `pnpm tauri dev` and checks
    that migrations apply and that the change works (see "When developing").
 
-Last updated: end of Sprint 78 (Simpler Library · voice in the Mirror · week in Focus · Storyboards removed.
+Last updated: end of Sprint 79 (Blueprint cards + slides in markdown · planner/sidebar polish · week badge.
+(1) `{{blueprint N}}` on its own line → a blueprint PREVIEW CARD (option A of a Design-canvas mockup):
+`addBoardEmbeds` now also matches `blueprint` and emits a `.md-bpref` placeholder; `hydrateBlueprintRefs`
+(MarkdownEditor hydrate effect + MutationObserver, guarded by `data-rendered`) calls `get_blueprint` and fills a
+`<button class="md-bpref-card">` — a text-free SVG THUMBNAIL of the real diagram (cards w/ colour bar, frames,
+straight edges; colours from CSS classes so light/dark needs no re-hydrate) + Blueprint label + title + "N cards ·
+M connections · edited X" + "Open blueprint →"; click → `openBlueprint` (MarkdownEditor `onPreviewClick`, not an
+anchor, so the link-chip CSS never applies); deleted → a friendly error. IdChip `blueprint` now copies
+`{{blueprint N}}`. (2) ```slides [title] → a centred-text DECK (option A): `---` separates slides, a `# ` line is
+the big statement, other lines the smaller text (no `#` → all big; inline markdown works); NO header (author's
+call) — a dark 16:10 stage, fade, prev/next arrows, dots (accent), a hover-only corner PRESENT button (fixed
+full-window, click/Space advances, Esc leaves); `installSlides` = capture-phase delegated click + keydown (← →
+when the deck has focus) that stops propagation so decks never trip click-to-edit; state lives on the DOM
+(`data-i`), a re-render restarts at slide 1. Slash "Blueprint card" + "Slides" + FormattingHelp. (3) PLANNER: the
+"Today" pill in the column header was removed (it overflowed the header; the today ring/accent already mark
+it). (4) ⌘\ shows/hides the sidebar (HelpModal + tooltips). (5) WEEK BADGE: `app.weekOpenCount` = open tasks
+in this week's Mon–Fri lists (backlog excluded), refreshed in init + `refreshLists` via `refreshWeekBadge`
+(`get_week`); shown on the macOS DOCK icon (`getCurrentWindow().setBadgeCount`, new capability
+`core:window:allow-set-badge-count`; in dev the badge is on the dev process's own Dock icon, not the pinned
+installed app) AND as an accent counter on the SIDEBAR LOGO. CLAUDE.md's stale shortcut table was replaced
+with the real ⌘1–⌘0 set. No migration; svelte-check + build + cargo check pass. See documentation/SPRINT79.md.
+— earlier: Sprint 78 (Simpler Library · voice in the Mirror · week in Focus · Storyboards removed.
 (1) LIBRARY rewritten (picked option A from a 3-way Design-canvas mockup): counting CHIPS (All · Notes ·
 Blueprints · Boards, each with its count — they both answer "how much" and filter; Pinned dropped, pins live
 in the sidebar) + a "Latest activity" card of the TEN most recently updated rows (type letter tile, title,

@@ -2914,3 +2914,228 @@ button.md-tl-badge:hover { filter: brightness(1.08) saturate(1.1); }
     animation: none;
   }
 }
+
+/* ── `{{blueprint N}}` preview card (Sprint 79) ─────────────────────────── */
+.markdown-body .md-bpref { margin: 1rem 0; }
+.markdown-body .md-bpref-loading,
+.markdown-body .md-bpref-err {
+  padding: 0.9rem 1rem;
+  border: 1px dashed #d4d4d8;
+  border-radius: 14px;
+  font-size: 0.85rem;
+  color: #71717a;
+}
+html.dark .markdown-body .md-bpref-loading,
+html.dark .markdown-body .md-bpref-err { border-color: #3f3f46; color: #a1a1aa; }
+.markdown-body .md-bpref-card {
+  display: flex;
+  width: 100%;
+  padding: 0;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  overflow: hidden;
+  border: 1px solid #e4e4e7;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.04);
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.markdown-body .md-bpref-card:hover {
+  border-color: #c4b5fd;
+  box-shadow: 0 6px 20px -8px rgb(109 40 217 / 0.35);
+}
+.markdown-body .md-bpref-card:focus-visible { outline: 2px solid #7c3aed; outline-offset: 2px; }
+html.dark .markdown-body .md-bpref-card { background: #18181b; border-color: #3f3f46; }
+html.dark .markdown-body .md-bpref-card:hover { border-color: #7c3aed; }
+.markdown-body .md-bpref-thumb {
+  flex: 0 0 38%;
+  max-width: 300px;
+  min-height: 150px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px;
+  box-sizing: border-box;
+  border-right: 1px solid #ede9fe;
+  background-color: #f8f7fc;
+  background-image: radial-gradient(#d4d0e6 1px, transparent 1px);
+  background-size: 14px 14px;
+}
+html.dark .markdown-body .md-bpref-thumb {
+  border-right-color: #312e81;
+  background-color: #141322;
+  background-image: radial-gradient(#2e2a48 1px, transparent 1px);
+}
+.markdown-body .md-bpref-thumb svg { width: 100%; height: 130px; }
+.markdown-body .md-bpref-thumb .c { fill: #fff; stroke: #d4d4d8; stroke-width: 3; }
+.markdown-body .md-bpref-thumb .a { fill: #a78bfa; }
+.markdown-body .md-bpref-thumb .f { fill: none; stroke: #a1a1aa; stroke-width: 3; stroke-dasharray: 12 9; }
+.markdown-body .md-bpref-thumb .e { fill: none; stroke: #a78bfa; stroke-width: 4; stroke-dasharray: 10 7; }
+html.dark .markdown-body .md-bpref-thumb .c { fill: #27272a; stroke: #52525b; }
+html.dark .markdown-body .md-bpref-thumb .f { stroke: #52525b; }
+.markdown-body .md-bpref-empty { font-size: 0.8rem; color: #71717a; }
+.markdown-body .md-bpref-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 1.1rem 1.25rem;
+}
+.markdown-body .md-bpref-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #6d28d9;
+}
+.markdown-body .md-bpref-kind svg { width: 14px; height: 14px; }
+html.dark .markdown-body .md-bpref-kind { color: #a78bfa; }
+.markdown-body .md-bpref-title {
+  font-size: 1.1rem;
+  font-weight: 700;
+  color: #18181b;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+html.dark .markdown-body .md-bpref-title { color: #fafafa; }
+.markdown-body .md-bpref-meta { font-size: 0.82rem; color: #52525b; }
+html.dark .markdown-body .md-bpref-meta { color: #a1a1aa; }
+.markdown-body .md-bpref-open {
+  margin-top: auto;
+  padding-top: 0.4rem;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: #6d28d9;
+}
+html.dark .markdown-body .md-bpref-open { color: #a78bfa; }
+@media (max-width: 560px) {
+  .markdown-body .md-bpref-card { flex-direction: column; }
+  .markdown-body .md-bpref-thumb { flex-basis: auto; max-width: none; border-right: 0; border-bottom: 1px solid #ede9fe; }
+}
+
+/* ── ```slides deck (Sprint 79) ─────────────────────────────────────────── */
+.markdown-body .md-slides {
+  margin: 1rem 0;
+  border-radius: 14px;
+  overflow: hidden;
+  background: #18181b;
+  outline: none;
+}
+.markdown-body .md-slides:focus-visible { box-shadow: 0 0 0 2px var(--accent, #4f46e5); }
+.markdown-body .md-slides-present {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 1;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 8px;
+  background: rgb(255 255 255 / 0.08);
+  color: #d4d4d8;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.15s, background 0.15s;
+}
+.markdown-body .md-slides-present svg { width: 15px; height: 15px; }
+.markdown-body .md-slides:hover .md-slides-present,
+.markdown-body .md-slides:focus-within .md-slides-present,
+.markdown-body .md-slides.is-presenting .md-slides-present { opacity: 1; }
+.markdown-body .md-slides-present:hover { background: rgb(255 255 255 / 0.18); }
+.markdown-body .md-slides-stage {
+  position: relative;
+  aspect-ratio: 16 / 10;
+  max-height: 440px;
+  width: 100%;
+  background: #18181b;
+  color: #fafafa;
+}
+.markdown-body .md-slide {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.9rem;
+  padding: 0 4.5rem;
+  text-align: center;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.25s ease;
+}
+.markdown-body .md-slide.is-on { opacity: 1; visibility: visible; }
+.markdown-body .md-slide-big {
+  font-size: clamp(1.6rem, 4vw, 2.6rem);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+.markdown-body .md-slide-small { font-size: clamp(1rem, 2vw, 1.2rem); color: #a1a1aa; line-height: 1.5; }
+.markdown-body .md-slide code { background: rgb(255 255 255 / 0.1); color: #fafafa; }
+.markdown-body .md-slides-nav {
+  position: absolute;
+  top: 50%;
+  margin-top: -22px;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.08);
+  color: #e4e4e7;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.markdown-body .md-slides-nav:hover { background: rgb(255 255 255 / 0.18); }
+.markdown-body .md-slides-nav svg { width: 18px; height: 18px; }
+.markdown-body .md-slides-prev { left: 14px; }
+.markdown-body .md-slides-next { right: 14px; }
+.markdown-body .md-slides-dots {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 16px;
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+}
+.markdown-body .md-slides-dot {
+  width: 8px;
+  height: 8px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.28);
+  cursor: pointer;
+  transition: width 0.2s, background 0.2s;
+}
+.markdown-body .md-slides-dot.is-on { width: 22px; background: var(--accent, #818cf8); }
+/* Present: the deck fills the window (Esc / Exit to leave). */
+.markdown-body .md-slides.is-presenting {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  display: flex;
+  flex-direction: column;
+  background: #0b0b0d;
+}
+.markdown-body .md-slides.is-presenting .md-slides-stage { flex: 1; aspect-ratio: auto; max-height: none; background: #0b0b0d; cursor: pointer; }
+.markdown-body .md-slides.is-presenting .md-slide-big { font-size: clamp(2.4rem, 6vw, 4.5rem); }
+.markdown-body .md-slides.is-presenting .md-slide-small { font-size: clamp(1.2rem, 2.6vw, 1.8rem); }
+@media (prefers-reduced-motion: reduce) {
+  .markdown-body .md-slide { transition: none; }
+}

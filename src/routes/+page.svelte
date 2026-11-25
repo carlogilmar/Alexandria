@@ -99,6 +99,15 @@
   // A deliberately small, Stream-Deck-friendly shortcut set (Sprint 65). Only
   // ⌘1–⌘8 map to the eight "important feature" actions; ⌘K (palette), Esc
   // (dismiss) and ? (help) are the only other keys the app claims.
+  // macOS Dock badge (Sprint 79): open tasks in this week's Mon–Fri lists,
+  // shown on the app icon. Cleared at zero. Best-effort (no-op in a browser).
+  $effect(() => {
+    const n = app.weekOpenCount;
+    void import("@tauri-apps/api/window")
+      .then(({ getCurrentWindow }) => getCurrentWindow().setBadgeCount(n > 0 ? n : undefined))
+      .catch((err) => console.warn("[dock badge] couldn't set the badge:", err));
+  });
+
   function handleKeydown(e: KeyboardEvent) {
     app.touchVault(); // reset the vault idle-lock timer on any activity
     const mod = e.metaKey || e.ctrlKey;
@@ -169,6 +178,10 @@
         e.preventDefault();
         app.openPlanner();
         break;
+      case "\\": // Show / hide the sidebar (Sprint 79)
+        e.preventDefault();
+        app.toggleSidebar();
+        break;
     }
   }
 </script>
@@ -195,7 +208,7 @@
           <button
             type="button"
             class="flex h-8 items-center gap-1 rounded-md border border-neutral-200/60 bg-white/70 px-2 text-xs text-neutral-500 shadow-sm backdrop-blur transition-colors hover:bg-neutral-100 dark:border-neutral-700/60 dark:bg-neutral-900/70 dark:text-neutral-400 dark:hover:bg-neutral-800"
-            title="Show sidebar"
+            title="Show sidebar — ⌘\"
             onclick={() => app.toggleSidebar()}
           >
             <svg viewBox="0 0 20 20" fill="currentColor" class="h-4 w-4">

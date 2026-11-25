@@ -8,6 +8,7 @@
     createMarkdownIt,
     hydrateMermaidBlocks,
     hydrateBoardEmbeds,
+    hydrateBlueprintRefs,
     countWords,
     toggleTaskInSource,
     stepProgressInSource,
@@ -160,10 +161,12 @@
     if (!el) return;
     hydrateMermaidBlocks(el, t);
     void hydrateBoardEmbeds(el);
+    void hydrateBlueprintRefs(el);
     hydrateStagesBlocks(el);
     const mo = new MutationObserver(() => {
       hydrateMermaidBlocks(el, t);
       void hydrateBoardEmbeds(el);
+      void hydrateBlueprintRefs(el);
       hydrateStagesBlocks(el);
     });
     mo.observe(el, { childList: true, subtree: true });
@@ -432,6 +435,15 @@
         if (Number.isFinite(idx)) void toggleSection(idx);
         return;
       }
+    }
+    // `{{blueprint N}}` preview card (Sprint 79): open the blueprint.
+    const bpCard = target.closest<HTMLElement>(".md-bpref-card[data-blueprint-open]");
+    if (bpCard) {
+      e.preventDefault();
+      const id = Number(bpCard.dataset.blueprintOpen);
+      if (app.blueprints.some((b) => b.id === id)) void app.openBlueprint(id);
+      else app.setFlash("That blueprint no longer exists");
+      return;
     }
     // Embedded board header: open the board (read-only embed → jump to it).
     if (target.closest(".md-board-head")) {

@@ -7,7 +7,8 @@
   // The Library (Sprint 47, simplified in Sprint 78): the place to see what
   // you've made. Counting chips (which double as filters) + the latest ten
   // items by last edit, then "Show all". Creating lives in the sidebar's New…
-  // button only. `initialKind` seeds the filter (⌘2/⌘5 open it pre-filtered).
+  // button only. `initialKind` seeds the filter (the `blueprints`/`feedback` views
+  // open it pre-filtered).
   let { initialKind = "all" }: { initialKind?: Filter } = $props();
 
   type Kind = "note" | "blueprint" | "board";

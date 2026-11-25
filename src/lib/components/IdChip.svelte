@@ -8,9 +8,10 @@
 
   let { kind, id }: Props = $props();
 
-  // Boards embed read-only into notes via `{{board N}}` (not an entity link).
+  // Boards and blueprints embed into notes via `{{board N}}` / `{{blueprint N}}`
+  // (a read-only mini-kanban / a preview card — Sprint 79), not an entity link.
   let ref = $derived(
-    kind === "board" ? `{{board ${id}}}` : `${kind}:${id}`,
+    kind === "board" || kind === "blueprint" ? `{{${kind} ${id}}}` : `${kind}:${id}`,
   );
 
   async function copy() {

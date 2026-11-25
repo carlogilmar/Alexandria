@@ -79,6 +79,9 @@
   const BLUEPRINT =
     "\n```blueprint Request flow\nClient: sends request - blue\nAPI: validates & routes - violet\nDB: reads rows - teal\nClient -> API -> DB\n```\n";
   const BOARD = "\n{{board 1}}\n";
+  const BLUEPRINT_REF = "\n{{blueprint 1}}\n";
+  const SLIDES =
+    "\n```slides Kickoff\n# The big idea\nthe smaller line under it\n---\n# Three bets\nReliability · Speed · Insight\n---\nThank you\n```\n";
   const LINKS =
     "\n```links Related\n[Weather Pipeline Blueprint](blueprint:1)\n[Message Operations Decoupling](note:21)\n[Weather Pipeline 1st PR Testing Notes](note:24)\n```\n";
   const LINKCHIPS =
@@ -109,6 +112,7 @@
     { id: "numbered", label: "Numbered list", icon: "1.", cat: "Lists & ideas", keywords: "list ol ordered", snippet: "1. " },
     { id: "todo", label: "Checklist", icon: "☑", cat: "Lists & ideas", keywords: "task todo checkbox", snippet: "- [ ] " },
     { id: "list", label: "List of ideas", icon: "☰", cat: "Lists & ideas", keywords: "list ideas rows colored items simple notes brainstorm", snippet: LIST },
+    { id: "blueprintref", label: "Blueprint card", icon: "◇", cat: "Lists & ideas", keywords: "blueprint reference embed card preview diagram link", snippet: BLUEPRINT_REF },
     { id: "board", label: "Embed a board", icon: "▥", cat: "Lists & ideas", keywords: "board kanban feedback embed reference read-only columns cards", snippet: BOARD },
     { id: "links", label: "Reference list", icon: "🔗", cat: "Lists & ideas", keywords: "links references related entities notes blueprints boards list see also", snippet: LINKS },
     { id: "linkchips", label: "Reference chips", icon: "🏷", cat: "Lists & ideas", keywords: "links references chips pills see also related compact inline", snippet: LINKCHIPS },
@@ -123,6 +127,7 @@
     { id: "compare", label: "Before / after", icon: "⇄", cat: "PR blocks", keywords: "compare before after diff old new change crossfade", snippet: COMPARE },
     // — Charts & visuals —
     { id: "stages", label: "Stages tree", icon: "🫧", cat: "Charts & visuals", keywords: "stages tree strata milestones bubbles roadmap phases haeckel magnitude timeline plan", snippet: STAGES },
+    { id: "slides", label: "Slides", icon: "▭", cat: "Charts & visuals", keywords: "slides deck presentation present slideshow centered big text pitch", snippet: SLIDES },
     { id: "timeline", label: "Timeline", icon: "🕰️", cat: "Charts & visuals", keywords: "timeline milestones roadmap phases dates schedule history progress chronology plan", snippet: TIMELINE },
     { id: "blueprint", label: "Blueprint (diagram)", icon: "🗺", cat: "Charts & visuals", keywords: "blueprint diagram nodes boxes graph connect arrows dsl", snippet: BLUEPRINT },
     { id: "diagram", label: "Diagram", icon: "📈", cat: "Charts & visuals", keywords: "mermaid flowchart graph", snippet: MERMAID },

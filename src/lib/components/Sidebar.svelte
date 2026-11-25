@@ -207,13 +207,23 @@
   {/if}
 
   <div class="relative mb-3 flex flex-col items-center pt-0.5" use:reveal={{ delay: 30 }}>
-    <button type="button" onclick={() => app.goHome(true)} aria-label="Go to home — today" class="flex flex-col items-center gap-2 rounded-xl px-4 py-1.5 transition-colors hover:bg-neutral-200/30 dark:hover:bg-neutral-700/25">
+    <button type="button" onclick={() => app.goHome(true)} aria-label={app.weekOpenCount > 0 ? `Go to home — ${app.weekOpenCount} open this week` : "Go to home — today"} class="flex flex-col items-center gap-2 rounded-xl px-4 py-1.5 transition-colors hover:bg-neutral-200/30 dark:hover:bg-neutral-700/25">
       {#if !logoFailed}
-        <img src={theme.resolved === "dark" || theme.isSidebarDark ? "/logo-dark.png" : "/logo.png"} alt="Alexandria logo" class="pointer-events-none h-16 w-16 select-none rounded-2xl shadow-sm" draggable="false" onerror={() => (logoFailed = true)} />
+        <span class="relative">
+          <img src={theme.resolved === "dark" || theme.isSidebarDark ? "/logo-dark.png" : "/logo.png"} alt="Alexandria logo" class="pointer-events-none h-16 w-16 select-none rounded-2xl shadow-sm" draggable="false" onerror={() => (logoFailed = true)} />
+          <!-- Open tasks across this week's Mon–Fri lists (Sprint 79), like the Dock badge. -->
+          {#if app.weekOpenCount > 0}
+            <span
+              class="absolute -right-2 -top-2 flex h-6 min-w-6 items-center justify-center rounded-full px-1.5 text-xs font-bold tabular-nums text-white shadow-md"
+              style="background: var(--accent, #4f46e5); box-shadow: 0 0 0 2px var(--sidebar-bg, #fff), 0 2px 6px rgb(0 0 0 / 0.2)"
+              title="{app.weekOpenCount} open {app.weekOpenCount === 1 ? 'task' : 'tasks'} this week"
+            >{app.weekOpenCount > 99 ? "99+" : app.weekOpenCount}</span>
+          {/if}
+        </span>
       {/if}
       <span class="app-title text-neutral-700 dark:text-neutral-100">Alexandria</span>
     </button>
-    <button type="button" class="absolute right-0 top-0 flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-neutral-400 transition-colors hover:bg-neutral-200/60 hover:text-neutral-700 dark:text-neutral-500 dark:hover:bg-neutral-700/40 dark:hover:text-neutral-200" title="Collapse sidebar" aria-label="Collapse sidebar" onclick={() => app.toggleSidebar()}>
+    <button type="button" class="absolute right-0 top-0 flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-neutral-400 transition-colors hover:bg-neutral-200/60 hover:text-neutral-700 dark:text-neutral-500 dark:hover:bg-neutral-700/40 dark:hover:text-neutral-200" title="Hide sidebar — ⌘\" aria-label="Collapse sidebar" onclick={() => app.toggleSidebar()}>
       <svg viewBox="0 0 20 20" fill="currentColor" class="h-4 w-4"><path fill-rule="evenodd" d="M12.79 5.23a.75.75 0 01-.02 1.06L8.832 10l3.938 3.71a.75.75 0 11-1.04 1.08l-4.5-4.25a.75.75 0 010-1.08l4.5-4.25a.75.75 0 011.06.02z" clip-rule="evenodd" /></svg>
     </button>
   </div>

@@ -315,6 +315,9 @@ class AppStore {
   // board (today's column emphasized). Separate from `week` so the planner's
   // own navigation is never disturbed. The choice persists per device.
   focusWeek = $state<WeekData | null>(null);
+  // Open (not done) tasks across Mon–Fri of the current week — drives the
+  // macOS Dock badge on the app icon (Sprint 79). Refreshed with the lists.
+  weekOpenCount = $state(0);
   focusView = $state<"today" | "week">(
     (() => {
       try {
@@ -398,6 +401,7 @@ class AppStore {
       this.allTags = await listTags();
       this.notes = await listNotes();
       this.allTodos = await listAllTodos();
+      void this.refreshWeekBadge();
       this.indexDoc = await getIndexDoc();
       await this.refreshFeedbackBoards();
       await this.refreshBlueprints();
@@ -646,6 +650,23 @@ class AppStore {
     this.activityStats = await getActivityStats();
     this.focusMode = true;
     if (this.focusView === "week") void this.loadFocusWeek();
+  }
+
+  async refreshWeekBadge() {
+    const d = new Date();
+    d.setHours(0, 0, 0, 0);
+    d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+    const fri = new Date(d);
+    fri.setDate(d.getDate() + 4);
+    const iso = (x: Date) =>
+      `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`;
+    try {
+      const w = await getWeek(iso(d), iso(fri));
+      const weekLists = new Set(w.lists.filter((l) => !l.isBacklog).map((l) => l.id));
+      this.weekOpenCount = w.todos.filter((t) => weekLists.has(t.listId) && !t.completed).length;
+    } catch (e) {
+      console.warn("[dock badge] couldn't count this week's open tasks:", e);
+    }
   }
 
   setFocusView(v: "today" | "week") {
@@ -1461,6 +1482,7 @@ class AppStore {
     this.dailyStats = await getDailyStats(null, null);
     this.activityStats = await getActivityStats();
     this.backlogPending = await listBacklogPending();
+    void this.refreshWeekBadge();
     // The Mirror's terrain depends on lists/tasks — refetch next open.
     this.invalidateMirror();
     // The Dashboard's aggregates depend on tasks too — mark it stale.

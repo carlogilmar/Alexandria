@@ -9,6 +9,7 @@
     "opener:allow-open-url",
     "dialog:allow-save",
     "dialog:allow-confirm",
-    "clipboard-manager:allow-write-image"
+    "clipboard-manager:allow-write-image",
+    "core:window:allow-set-badge-count"
   ]
 }
