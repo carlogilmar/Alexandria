@@ -2,347 +2,263 @@
   import { untrack } from "svelte";
   import { app } from "$lib/stores/app.svelte";
   import TagBadges from "$lib/components/TagBadges.svelte";
-  import type {
-    BlueprintSummary,
-    FeedbackBoardSummary,
-    NoteSummary,
-    StoryboardSummary,
-  } from "$lib/ipc";
+  import { parseSqlUtc } from "$lib/tasktime";
 
-  // The Library consolidates the old Summary + Blueprints + Feedback +
-  // Storyboards index views. `initialKind` seeds the filter (so ⌘2/⌘5 can open
-  // it pre-filtered to Blueprints / Boards).
+  // The Library (Sprint 47, simplified in Sprint 78): the place to see what
+  // you've made. Counting chips (which double as filters) + the latest ten
+  // items by last edit, then "Show all". Creating lives in the sidebar's New…
+  // button only. `initialKind` seeds the filter (⌘2/⌘5 open it pre-filtered).
   let { initialKind = "all" }: { initialKind?: Filter } = $props();
 
-  type Kind =
-    | "note"
-    | "blueprint"
-    | "board"
-    | "storyboard";
+  type Kind = "note" | "blueprint" | "board" | "storyboard";
   type Filter = Kind | "all" | "pinned" | "archived";
 
-  const KINDS: { key: Kind; label: string; hue: number; icon: string; creatable: boolean; renamable: boolean }[] = [
-    { key: "note", label: "Notes", hue: 217, icon: "note", creatable: true, renamable: false },
-    { key: "blueprint", label: "Blueprints", hue: 200, icon: "blueprint", creatable: true, renamable: true },
-    { key: "board", label: "Boards", hue: 350, icon: "board", creatable: true, renamable: true },
-    { key: "storyboard", label: "Storyboards", hue: 158, icon: "storyboard", creatable: true, renamable: true },
+  const KINDS: { key: Kind; label: string; one: string; color: string; letter: string }[] = [
+    { key: "note", label: "Notes", one: "Note", color: "#2563eb", letter: "N" },
+    { key: "blueprint", label: "Blueprints", one: "Blueprint", color: "#0284c7", letter: "B" },
+    { key: "board", label: "Boards", one: "Board", color: "#e11d48", letter: "K" },
+    { key: "storyboard", label: "Storyboards", one: "Storyboard", color: "#059669", letter: "S" },
   ];
   const KINDMAP = Object.fromEntries(KINDS.map((k) => [k.key, k])) as Record<Kind, (typeof KINDS)[number]>;
-
-  // Inline glyph paths per kind (currentColor line icons).
-  const ICON: Record<string, string> = {
-    note: '<path d="M5 3h7l3 3v11H5z" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 8h5M8 11h5M8 14h3" stroke="currentColor" stroke-width="1.4"/>',
-    blueprint: '<rect x="3" y="3" width="5" height="5" rx="1" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="12" y="12" width="5" height="5" rx="1" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 5.5h4v6.5" fill="none" stroke="currentColor" stroke-width="1.4"/>',
-    board: '<rect x="3" y="3" width="4" height="14" rx="1" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="8.5" y="3" width="4" height="10" rx="1" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="14" y="3" width="3.5" height="7" rx="1" fill="none" stroke="currentColor" stroke-width="1.4"/>',
-    storyboard: '<rect x="3" y="5" width="14" height="10" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M7 5v10M13 5v10" stroke="currentColor" stroke-width="1.4"/>',
-  };
+  const PAGE = 10;
 
   type Row = {
     kind: Kind;
     id: number;
     title: string;
-    meta: string;
+    metric: string;
     pinned: boolean;
     archived: boolean;
     badge: boolean; // render title through TagBadges (#tags)
-    hue: number;
-    sortKey: string;
+    updatedAt: string;
   };
-
-  function fmtUpdated(raw: string): string {
-    if (!raw) return "";
-    const d = new Date(raw.replace(" ", "T") + "Z");
-    return d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
-  }
   const plural = (n: number, w: string) => `${n} ${n === 1 ? w : w + "s"}`;
 
-  function noteRow(n: NoteSummary): Row {
-    return { kind: "note", id: n.id, title: n.title, meta: n.date, pinned: n.pinned, archived: n.archived, badge: false, hue: 217, sortKey: n.date };
-  }
-  function blueprintRow(b: BlueprintSummary): Row {
-    return { kind: "blueprint", id: b.id, title: b.title, meta: `${plural(b.nodeCount, "node")} · ${fmtUpdated(b.updatedAt)}`, pinned: b.pinned, archived: b.archived, badge: false, hue: 200, sortKey: b.updatedAt };
-  }
-  function storyboardRow(s: StoryboardSummary): Row {
-    return { kind: "storyboard", id: s.id, title: s.title, meta: `${plural(s.pageCount, "page")} · ${fmtUpdated(s.updatedAt)}`, pinned: s.pinned, archived: s.archived, badge: false, hue: 158, sortKey: s.updatedAt };
-  }
-  function boardRow(b: FeedbackBoardSummary): Row {
-    return { kind: "board", id: b.id, title: b.title, meta: `${plural(b.cardCount, "card")} · ${fmtUpdated(b.updatedAt)}`, pinned: b.pinned, archived: b.archived, badge: true, hue: 350, sortKey: b.updatedAt };
-  }
-
   let rows = $derived<Row[]>([
-    ...app.notes.map(noteRow),
-    ...app.blueprints.map(blueprintRow),
-    ...app.storyboards.map(storyboardRow),
-    ...app.feedbackBoards.map(boardRow),
+    ...app.notes.map((n) => ({ kind: "note" as const, id: n.id, title: n.title, metric: "", pinned: n.pinned, archived: n.archived, badge: false, updatedAt: n.updatedAt })),
+    ...app.blueprints.map((b) => ({ kind: "blueprint" as const, id: b.id, title: b.title, metric: plural(b.nodeCount, "node"), pinned: b.pinned, archived: b.archived, badge: false, updatedAt: b.updatedAt })),
+    ...app.feedbackBoards.map((b) => ({ kind: "board" as const, id: b.id, title: b.title, metric: plural(b.cardCount, "card"), pinned: b.pinned, archived: b.archived, badge: true, updatedAt: b.updatedAt })),
+    ...app.storyboards.map((s) => ({ kind: "storyboard" as const, id: s.id, title: s.title, metric: plural(s.pageCount, "page"), pinned: s.pinned, archived: s.archived, badge: false, updatedAt: s.updatedAt })),
   ]);
 
   let counts = $derived.by(() => {
-    const c: Record<string, number> = { all: 0, pinned: 0, archived: 0 };
-    for (const k of KINDS) c[k.key] = 0;
+    const c: Record<Filter, number> = { all: 0, pinned: 0, archived: 0, note: 0, blueprint: 0, board: 0, storyboard: 0 };
     for (const r of rows) {
       if (r.archived) { c.archived++; continue; }
-      c.all++; c[r.kind]++;
+      c.all++;
+      c[r.kind]++;
       if (r.pinned) c.pinned++;
     }
     return c;
   });
 
+  const CHIPS: { key: Filter; label: string; dot: string | null }[] = [
+    { key: "all", label: "All", dot: null },
+    ...KINDS.map((k) => ({ key: k.key as Filter, label: k.label, dot: k.color })),
+    { key: "pinned", label: "Pinned", dot: "#d97706" },
+  ];
+
   // ----- view state -----
   let filter = $state<Filter>(untrack(() => initialKind));
-  function onCardKey(e: KeyboardEvent, k: Kind, id: number) {
-    if (e.key === "Enter" || e.key === " ") {
-      e.preventDefault();
-      openItem(k, id);
-    }
-  }
   let q = $state("");
-  let sort = $state<"recent" | "az" | "type">("recent");
-  let view = $state<"grid" | "list">("grid");
+  let showAll = $state(false);
+  // Changing the filter or the search collapses back to the latest ten.
+  $effect(() => {
+    void filter;
+    void q;
+    showAll = false;
+  });
 
   let filtered = $derived.by<Row[]>(() => {
     const query = q.trim().toLowerCase();
-    let list = rows.filter((r) => {
-      if (filter === "archived") return r.archived;
-      if (r.archived) return false;
-      if (filter === "pinned") return r.pinned;
-      if (filter !== "all" && r.kind !== filter) return false;
-      return true;
+    return rows
+      .filter((r) => {
+        if (filter === "archived") return r.archived;
+        if (r.archived) return false;
+        if (filter === "pinned") return r.pinned;
+        return filter === "all" || r.kind === filter;
+      })
+      .filter((r) => !query || r.title.toLowerCase().includes(query))
+      .sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : 0));
+  });
+  let visible = $derived(showAll ? filtered : filtered.slice(0, PAGE));
+
+  let heading = $derived(
+    filter === "archived" ? "Archived" : filter === "pinned" ? "Pinned" : q.trim() ? "Matches" : "Latest activity",
+  );
+
+  // "12 min ago" · "3 h ago" · "Yesterday" · "Mon" · "Nov 21"
+  function when(raw: string): string {
+    const d = parseSqlUtc(raw);
+    if (!d) return "";
+    const now = new Date();
+    const mins = Math.floor((now.getTime() - d.getTime()) / 60000);
+    if (mins < 1) return "Just now";
+    if (mins < 60) return `${mins} min ago`;
+    const startOf = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+    const days = Math.round((startOf(now) - startOf(d)) / 86400000);
+    if (days === 0) return `${Math.floor(mins / 60)} h ago`;
+    if (days === 1) return "Yesterday";
+    if (days < 7) return d.toLocaleDateString(undefined, { weekday: "short" });
+    return d.toLocaleDateString(undefined, {
+      month: "short",
+      day: "numeric",
+      ...(d.getFullYear() !== now.getFullYear() ? { year: "numeric" } : {}),
     });
-    if (query) list = list.filter((r) => r.title.toLowerCase().includes(query));
-    const s = sort;
-    return list.sort((a, b) =>
-      s === "az"
-        ? a.title.localeCompare(b.title)
-        : s === "type"
-          ? a.kind.localeCompare(b.kind) || (a.sortKey < b.sortKey ? 1 : -1)
-          : a.sortKey < b.sortKey ? 1 : a.sortKey > b.sortKey ? -1 : 0,
-    );
-  });
-
-  // Pinned surfaces to the top of "all"/type views (not in pinned/archived).
-  let groups = $derived.by<{ title: string; rows: Row[] }[]>(() => {
-    if (filter === "pinned") return [{ title: "Pinned", rows: filtered }];
-    if (filter === "archived") return [{ title: "Archived", rows: filtered }];
-    const pinned = filtered.filter((r) => r.pinned);
-    const rest = filtered.filter((r) => !r.pinned);
-    const label = filter === "all" ? "All" : KINDMAP[filter as Kind].label;
-    const out: { title: string; rows: Row[] }[] = [];
-    if (pinned.length) out.push({ title: "Pinned", rows: pinned });
-    out.push({ title: label, rows: rest });
-    return out;
-  });
-
-  const chipList: { key: Filter; label: string; dot: string }[] = [
-    { key: "all", label: "All", dot: "var(--lib-muted)" },
-    { key: "pinned", label: "Pinned", dot: "#f0a92b" },
-    ...KINDS.map((k) => ({ key: k.key as Filter, label: k.label, dot: `hsl(${k.hue} 66% 55%)` })),
-    { key: "archived", label: "Archived", dot: "var(--lib-muted)" },
-  ];
+  }
 
   // ----- actions -----
   function openItem(k: Kind, id: number) {
-if (k === "note") app.selectNote(id);
+    if (k === "note") app.selectNote(id);
     else if (k === "board") app.openFeedbackBoard(id);
     else if (k === "blueprint") app.openBlueprint(id);
     else app.openStoryboard(id);
   }
   function togglePin(k: Kind, id: number, pinned: boolean) {
     const next = !pinned;
-if (k === "note") app.setNotePinnedById(id, next);
+    if (k === "note") app.setNotePinnedById(id, next);
     else if (k === "board") app.setFeedbackBoardPinned(id, next);
     else if (k === "blueprint") app.setBlueprintPinned(id, next);
     else app.setStoryboardPinned(id, next);
   }
   function setArchived(k: Kind, id: number, val: boolean) {
-if (k === "note") app.setNoteArchived(id, val);
+    if (k === "note") app.setNoteArchived(id, val);
     else if (k === "board") app.setFeedbackBoardArchived(id, val);
     else if (k === "blueprint") app.setBlueprintArchived(id, val);
     else app.setStoryboardArchived(id, val);
   }
   function deleteItem(k: Kind, id: number) {
-if (k === "note") app.deleteNoteById(id);
+    if (k === "note") app.deleteNoteById(id);
     else if (k === "board") app.deleteFeedbackBoard(id);
     else if (k === "blueprint") app.deleteBlueprint(id);
     else app.deleteStoryboard(id);
   }
-  function renameItem(k: Kind, id: number, current: string) {
-    const next = prompt("Rename", current);
-    if (next == null || next.trim() === "" || next === current) return;
-    if (k === "blueprint") app.renameBlueprint(id, next.trim());
-    else if (k === "board") app.renameFeedbackBoard(id, next.trim());
-    else if (k === "storyboard") app.renameStoryboard(id, next.trim());
-  }
 </script>
 
-<div class="lib flex h-full min-h-0 flex-col">
-  <!-- toolbar -->
-  <div class="flex items-center gap-2 px-6 pb-3 pt-4">
-    <h1 class="whitespace-nowrap text-base font-semibold text-neutral-900 dark:text-neutral-100">Library</h1>
-    <div class="relative ml-1 max-w-md flex-1">
-      <svg viewBox="0 0 20 20" fill="currentColor" class="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-neutral-400"><path fill-rule="evenodd" d="M9 3.5a5.5 5.5 0 103.4 9.83l3.63 3.64a.75.75 0 101.06-1.06l-3.64-3.63A5.5 5.5 0 009 3.5zM5 9a4 4 0 118 0 4 4 0 01-8 0z" clip-rule="evenodd"/></svg>
-      <input
-        bind:value={q}
-        type="text"
-        placeholder="Search your library…"
-        class="w-full rounded-lg border border-neutral-200 bg-white py-2 pl-8 pr-3 text-sm outline-none focus:border-blue-400 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100"
-      />
+<div class="h-full min-h-0 overflow-y-auto">
+  <div class="mx-auto flex max-w-5xl flex-col gap-6 px-6 py-10 sm:px-10">
+    <!-- header -->
+    <div class="flex flex-wrap items-end justify-between gap-4">
+      <div>
+        <h1 class="text-2xl font-bold tracking-tight text-neutral-900 dark:text-neutral-100">Library</h1>
+        <p class="mt-1 text-sm text-neutral-500 dark:text-neutral-400">Everything you've made, newest first.</p>
+      </div>
+      <label class="flex h-10 w-64 items-center gap-2 rounded-lg border border-neutral-200 bg-white px-3 text-sm text-neutral-400 focus-within:border-neutral-400 dark:border-neutral-700 dark:bg-neutral-900">
+        <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" class="h-4 w-4 shrink-0"><circle cx="9" cy="9" r="5.5" /><path d="M13.5 13.5 17 17" /></svg>
+        <input
+          bind:value={q}
+          type="search"
+          placeholder="Find by title…"
+          aria-label="Find by title"
+          class="w-full border-0 bg-transparent text-neutral-900 outline-none placeholder:text-neutral-400 dark:text-neutral-100"
+        />
+      </label>
     </div>
-    <div class="flex-1"></div>
-    <select
-      bind:value={sort}
-      class="rounded-lg border border-neutral-200 bg-white px-2 py-2 text-xs text-neutral-700 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200"
-    >
-      <option value="recent">Recently updated</option>
-      <option value="az">Title A–Z</option>
-      <option value="type">Type</option>
-    </select>
-    <div class="inline-flex overflow-hidden rounded-lg border border-neutral-200 dark:border-neutral-700">
-      <button
-        class="px-2.5 py-1.5 text-sm {view === 'grid' ? 'bg-blue-500/15 text-neutral-900 dark:text-neutral-100' : 'bg-white text-neutral-500 dark:bg-neutral-900'}"
-        title="Grid" onclick={() => (view = "grid")}>▦</button>
-      <button
-        class="px-2.5 py-1.5 text-sm {view === 'list' ? 'bg-blue-500/15 text-neutral-900 dark:text-neutral-100' : 'bg-white text-neutral-500 dark:bg-neutral-900'}"
-        title="List" onclick={() => (view = "list")}>≣</button>
-    </div>
-    <button
-      class="btn-accent rounded-lg px-3 py-2 text-sm font-semibold"
-      onclick={() => (app.addModalOpen = true)}
-    >+ New</button>
-  </div>
 
-  <!-- filter chips (horizontal — coexists with the app sidebar) -->
-  <div class="flex flex-wrap gap-1.5 border-b border-neutral-200 px-6 pb-3 dark:border-neutral-800">
-    {#each chipList as c (c.key)}
-      {#if c.key === "archived"}<span class="mx-1 self-center text-neutral-300 dark:text-neutral-700">|</span>{/if}
-      <button
-        class="inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors {filter === c.key
-          ? 'border-blue-400/50 bg-blue-500/15 text-neutral-900 dark:text-neutral-100'
-          : 'border-neutral-200 text-neutral-500 hover:border-neutral-300 dark:border-neutral-700 dark:text-neutral-400'}"
-        onclick={() => (filter = c.key)}
-      >
-        <span class="h-2 w-2 shrink-0 rounded-full" style="background:{c.dot}"></span>
-        {c.label}
-        <span class="font-mono text-[11px] tabular-nums text-neutral-400 dark:text-neutral-500">{counts[c.key]}</span>
-      </button>
-    {/each}
-  </div>
-
-  <!-- content -->
-  <div class="min-h-0 flex-1 overflow-y-auto px-6 pb-12 pt-4">
-    {#if filtered.length === 0}
-      <p class="py-16 text-center text-sm text-neutral-400 dark:text-neutral-500">Nothing here yet.</p>
-    {:else}
-      {#each groups as g (g.title)}
-        <section class="mb-6">
-          <div class="mb-3 flex items-center gap-2">
-            <h2 class="text-[11px] font-semibold uppercase tracking-widest text-neutral-400 dark:text-neutral-500">{g.title}</h2>
-            <span class="font-mono text-[11px] tabular-nums text-neutral-300 dark:text-neutral-600">{g.rows.length}</span>
-            <span class="h-px flex-1 bg-neutral-200 dark:bg-neutral-800"></span>
-          </div>
-
-          {#if view === "grid"}
-            <div class="grid gap-3" style="grid-template-columns: repeat(auto-fill, minmax(232px, 1fr));">
-              {#each g.rows as r (r.kind + r.id)}
-                <div
-                  class="group relative flex min-h-[104px] cursor-pointer flex-col gap-2 rounded-xl border border-neutral-200 bg-white p-3.5 transition-shadow hover:shadow-md dark:border-neutral-700 dark:bg-neutral-900"
-                  style="border-left:3px solid hsl({r.hue} 68% 55%)"
-                  role="button"
-                  tabindex="0"
-                  onclick={() => openItem(r.kind, r.id)}
-                  onkeydown={(e) => onCardKey(e, r.kind, r.id)}
-                >
-                  <div class="flex items-center gap-1.5">
-                    <span class="inline-flex items-center gap-1.5 text-[10.5px] font-semibold uppercase tracking-wide" style="color:hsl({r.hue} 60% 50%)">
-                      <svg viewBox="0 0 20 20" class="h-3.5 w-3.5">{@html ICON[r.kind]}</svg>{KINDMAP[r.kind].label.replace(/s$/, "")}
-                    </span>
-                    <button
-                      class="ml-auto rounded p-1 {r.pinned ? 'text-amber-500' : 'text-neutral-300 hover:text-amber-500 dark:text-neutral-600'}"
-                      title={r.pinned ? "Unpin" : "Pin to sidebar"}
-                      onclick={(e) => { e.stopPropagation(); togglePin(r.kind, r.id, r.pinned); }}
-                    >
-                      <svg viewBox="0 0 20 20" fill="currentColor" class="h-4 w-4"><path d="M10 1.5a.75.75 0 01.75.75v1.29l3.12 3.12a.75.75 0 01.18.74l-.84 2.53L15 11.5v.75a.75.75 0 01-.75.75H11v4l-1 1-1-1v-4H5.75A.75.75 0 015 12.25v-.75l1.79-1.58-.84-2.53a.75.75 0 01.18-.74L9.25 3.54V2.25A.75.75 0 0110 1.5z"/></svg>
-                    </button>
-                  </div>
-                  <h3 class="line-clamp-2 text-sm font-semibold text-neutral-800 dark:text-neutral-100">
-                    {#if r.badge}<TagBadges text={r.title} />{:else}{r.title || "Untitled"}{/if}
-                  </h3>
-                  <div class="mt-auto flex items-center text-[11.5px] text-neutral-400 dark:text-neutral-500">
-                    <span class="truncate">{r.meta}</span>
-                  </div>
-                  <div class="absolute bottom-2 right-2 flex gap-1 opacity-0 transition-opacity group-hover:opacity-100">
-                    {#if filter === "archived"}
-                      {@render actionBtn("restore", () => setArchived(r.kind, r.id, false), "Restore")}
-                      {@render actionBtn("trash", () => deleteItem(r.kind, r.id), "Delete")}
-                    {:else}
-                      {#if KINDMAP[r.kind].renamable}{@render actionBtn("edit", () => renameItem(r.kind, r.id, r.title), "Rename")}{/if}
-                      {@render actionBtn("archive", () => setArchived(r.kind, r.id, true), "Archive")}
-                      {@render actionBtn("trash", () => deleteItem(r.kind, r.id), "Delete")}
-                    {/if}
-                  </div>
-                </div>
-              {/each}
-            </div>
-          {:else}
-            <div class="flex flex-col">
-              {#each g.rows as r (r.kind + r.id)}
-                <div
-                  class="group flex cursor-pointer items-center gap-3 rounded-lg py-2 pl-2.5 pr-2 hover:bg-neutral-100/70 dark:hover:bg-neutral-800/40"
-                  style="border-left:3px solid hsl({r.hue} 68% 55%)"
-                  role="button"
-                  tabindex="0"
-                  onclick={() => openItem(r.kind, r.id)}
-                  onkeydown={(e) => onCardKey(e, r.kind, r.id)}
-                >
-                  <span class="inline-flex w-[100px] shrink-0 items-center gap-1.5 text-[10.5px] font-semibold uppercase tracking-wide" style="color:hsl({r.hue} 60% 50%)">
-                    <svg viewBox="0 0 20 20" class="h-3.5 w-3.5">{@html ICON[r.kind]}</svg>{KINDMAP[r.kind].label.replace(/s$/, "")}
-                  </span>
-                  <span class="flex-1 truncate text-sm text-neutral-800 dark:text-neutral-200">
-                    {#if r.badge}<TagBadges text={r.title} />{:else}{r.title || "Untitled"}{/if}
-                  </span>
-                  <span class="shrink-0 text-[11.5px] text-neutral-400 dark:text-neutral-500">{r.meta}</span>
-                  <button
-                    class="rounded p-1 {r.pinned ? 'text-amber-500' : 'text-neutral-300 hover:text-amber-500 dark:text-neutral-600'}"
-                    title={r.pinned ? "Unpin" : "Pin"}
-                    onclick={(e) => { e.stopPropagation(); togglePin(r.kind, r.id, r.pinned); }}
-                  >
-                    <svg viewBox="0 0 20 20" fill="currentColor" class="h-4 w-4"><path d="M10 1.5a.75.75 0 01.75.75v1.29l3.12 3.12a.75.75 0 01.18.74l-.84 2.53L15 11.5v.75a.75.75 0 01-.75.75H11v4l-1 1-1-1v-4H5.75A.75.75 0 015 12.25v-.75l1.79-1.58-.84-2.53a.75.75 0 01.18-.74L9.25 3.54V2.25A.75.75 0 0110 1.5z"/></svg>
-                  </button>
-                  <span class="flex gap-0.5 opacity-0 group-hover:opacity-100">
-                    {#if filter === "archived"}
-                      {@render actionBtn("restore", () => setArchived(r.kind, r.id, false), "Restore")}
-                      {@render actionBtn("trash", () => deleteItem(r.kind, r.id), "Delete")}
-                    {:else}
-                      {#if KINDMAP[r.kind].renamable}{@render actionBtn("edit", () => renameItem(r.kind, r.id, r.title), "Rename")}{/if}
-                      {@render actionBtn("archive", () => setArchived(r.kind, r.id, true), "Archive")}
-                      {@render actionBtn("trash", () => deleteItem(r.kind, r.id), "Delete")}
-                    {/if}
-                  </span>
-                </div>
-              {/each}
-            </div>
-          {/if}
-        </section>
+    <!-- counting chips: how much of each, and the filter -->
+    <div class="flex flex-wrap items-center gap-2" role="tablist" aria-label="Filter by type">
+      {#each CHIPS as c (c.key)}
+        {@const on = filter === c.key}
+        <button
+          type="button"
+          role="tab"
+          aria-selected={on}
+          class="inline-flex h-10 items-center gap-2 rounded-full border px-4 text-sm font-medium transition-colors {on
+            ? 'border-neutral-900 bg-neutral-900 text-white dark:border-neutral-100 dark:bg-neutral-100 dark:text-neutral-900'
+            : 'border-neutral-200 bg-white text-neutral-700 hover:border-neutral-300 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-300 dark:hover:border-neutral-600'}"
+          onclick={() => (filter = c.key)}
+        >
+          {#if c.dot}<span class="h-2 w-2 rounded-full" style="background:{c.dot}"></span>{/if}
+          {c.label}
+          <span class="text-xs tabular-nums {on ? 'text-neutral-300 dark:text-neutral-500' : 'text-neutral-400'}">{counts[c.key]}</span>
+        </button>
       {/each}
-    {/if}
+      {#if counts.archived > 0 || filter === "archived"}
+        <button
+          type="button"
+          class="ml-auto text-xs font-medium underline-offset-2 hover:underline {filter === 'archived' ? 'text-neutral-900 dark:text-neutral-100' : 'text-neutral-400'}"
+          onclick={() => (filter = filter === "archived" ? "all" : "archived")}
+        >
+          {filter === "archived" ? "← Back" : `Archived · ${counts.archived}`}
+        </button>
+      {/if}
+    </div>
+
+    <!-- the list -->
+    <div class="overflow-hidden rounded-xl border border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-900">
+      <div class="flex items-center justify-between border-b border-neutral-100 px-5 py-3 dark:border-neutral-800">
+        <span class="text-xs font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">{heading}</span>
+        {#if filtered.length > 0}
+          <span class="text-xs tabular-nums text-neutral-500 dark:text-neutral-400">{visible.length} of {filtered.length}</span>
+        {/if}
+      </div>
+
+      {#if filtered.length === 0}
+        <p class="px-5 py-14 text-center text-sm text-neutral-400 dark:text-neutral-500">
+          {q.trim() ? "No titles match." : filter === "archived" ? "Nothing archived." : "Nothing here yet — use New… in the sidebar."}
+        </p>
+      {:else}
+        <ul>
+          {#each visible as r (r.kind + r.id)}
+            {@const k = KINDMAP[r.kind]}
+            <li class="group relative flex items-center border-b border-neutral-100 last:border-b-0 hover:bg-neutral-50 dark:border-neutral-800/70 dark:hover:bg-neutral-800/40">
+              <button
+                type="button"
+                class="flex h-12 min-w-0 flex-1 items-center gap-3.5 pl-5 pr-2 text-left"
+                onclick={() => openItem(r.kind, r.id)}
+              >
+                <span class="grid h-7 w-7 shrink-0 place-items-center rounded-md text-xs font-bold text-white" style="background:{k.color}" aria-hidden="true">{k.letter}</span>
+                <span class="min-w-0 flex-1 truncate text-sm font-medium text-neutral-900 dark:text-neutral-100">
+                  {#if r.badge}<TagBadges text={r.title} />{:else}{r.title || "Untitled"}{/if}
+                </span>
+                {#if r.pinned}
+                  <svg viewBox="0 0 20 20" fill="currentColor" class="h-3.5 w-3.5 shrink-0 text-amber-500" role="img" aria-label="Pinned"><path d="M10 1.5a.75.75 0 01.75.75v1.29l3.12 3.12a.75.75 0 01.18.74l-.84 2.53L15 11.5v.75a.75.75 0 01-.75.75H11v4l-1 1-1-1v-4H5.75A.75.75 0 015 12.25v-.75l1.79-1.58-.84-2.53a.75.75 0 01.18-.74L9.25 3.54V2.25A.75.75 0 0110 1.5z"/></svg>
+                {/if}
+                <span class="hidden w-24 shrink-0 text-xs text-neutral-500 sm:block dark:text-neutral-400">{k.one}</span>
+                <span class="hidden w-24 shrink-0 text-xs text-neutral-500 md:block dark:text-neutral-400">{r.metric}</span>
+                <span class="w-24 shrink-0 text-right text-xs tabular-nums text-neutral-600 group-hover:invisible dark:text-neutral-300">{when(r.updatedAt)}</span>
+              </button>
+              <!-- hover actions sit over the date column -->
+              <span class="pointer-events-none absolute right-3 flex gap-1 opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100">
+                {#if filter === "archived"}
+                  {@render actionBtn("restore", () => setArchived(r.kind, r.id, false), "Restore")}
+                  {@render actionBtn("trash", () => deleteItem(r.kind, r.id), "Delete")}
+                {:else}
+                  {@render actionBtn(r.pinned ? "unpin" : "pin", () => togglePin(r.kind, r.id, r.pinned), r.pinned ? "Unpin from sidebar" : "Pin to sidebar")}
+                  {@render actionBtn("archive", () => setArchived(r.kind, r.id, true), "Archive")}
+                  {@render actionBtn("trash", () => deleteItem(r.kind, r.id), "Delete")}
+                {/if}
+              </span>
+            </li>
+          {/each}
+        </ul>
+        {#if filtered.length > PAGE}
+          <button
+            type="button"
+            class="w-full border-t border-neutral-100 px-5 py-3 text-left text-sm font-medium text-neutral-600 hover:bg-neutral-50 hover:text-neutral-900 dark:border-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-800/40 dark:hover:text-neutral-100"
+            onclick={() => (showAll = !showAll)}
+          >
+            {showAll ? "Show only the latest ten" : `Show all ${filtered.length} →`}
+          </button>
+        {/if}
+      {/if}
+    </div>
   </div>
 </div>
 
 {#snippet actionBtn(icon: string, fn: () => void, label: string)}
   <button
-    class="rounded-md border border-neutral-200 bg-white/70 p-1 text-neutral-400 hover:border-neutral-300 hover:text-neutral-700 dark:border-neutral-700 dark:bg-neutral-800/70 dark:hover:text-neutral-200"
+    type="button"
+    class="rounded-md border border-neutral-200 bg-white p-1.5 text-neutral-500 hover:border-neutral-300 hover:text-neutral-800 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-400 dark:hover:text-neutral-100"
     title={label}
     aria-label={label}
     onclick={(e) => { e.stopPropagation(); fn(); }}
   >
-    <svg viewBox="0 0 20 20" class="h-3.5 w-3.5">
+    <svg viewBox="0 0 20 20" class="h-3.5 w-3.5" aria-hidden="true">
       {#if icon === "archive"}<path d="M3 4h14v3H3zM4 8h12v8H4z" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 11h4" stroke="currentColor" stroke-width="1.4"/>
       {:else if icon === "trash"}<path d="M5 6h10M8 6V4h4v2M6 6l1 10h6l1-10" fill="none" stroke="currentColor" stroke-width="1.4"/>
       {:else if icon === "restore"}<path d="M4 9a6 6 0 116 6" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M4 5v4h4" fill="none" stroke="currentColor" stroke-width="1.4"/>
-      {:else}<path d="M13 4l3 3-8 8H5v-3z" fill="none" stroke="currentColor" stroke-width="1.4"/>{/if}
+      {:else}<path d="M10 2.5v3.5l3 3-1 2.5H8L7 9l3-3M10 11.5V17" fill={icon === "unpin" ? "currentColor" : "none"} stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>{/if}
     </svg>
   </button>
 {/snippet}
-
-<style>
-  .lib { --lib-muted: #8b97ad; }
-</style>

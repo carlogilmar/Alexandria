@@ -345,6 +345,19 @@ class AppStore {
   focusTodos = $state<Todo[]>([]);
   focusListId = $state<number | null>(null);
   focusListTitle = $state<string | null>(null);
+  // Sprint 78: Focus can show today's list or the whole week as a READ-ONLY
+  // board (today's column emphasized). Separate from `week` so the planner's
+  // own navigation is never disturbed. The choice persists per device.
+  focusWeek = $state<WeekData | null>(null);
+  focusView = $state<"today" | "week">(
+    (() => {
+      try {
+        return localStorage.getItem("focusView") === "today" ? "today" : "week";
+      } catch {
+        return "week";
+      }
+    })(),
+  );
 
   // Home "Today" card (Sprint 48). Today's list + its todos, loaded
   // independently of `this.todos` so the Home card is self-contained.
@@ -678,6 +691,33 @@ class AppStore {
     // since the app loaded (notes/blueprints as well as todos).
     this.activityStats = await getActivityStats();
     this.focusMode = true;
+    if (this.focusView === "week") void this.loadFocusWeek();
+  }
+
+  setFocusView(v: "today" | "week") {
+    this.focusView = v;
+    try {
+      localStorage.setItem("focusView", v);
+    } catch {
+      /* storage unavailable — keep the in-memory choice */
+    }
+    if (v === "week") void this.loadFocusWeek();
+  }
+
+  // Mon–Fri of the current week (read-only; viewing never creates a list).
+  async loadFocusWeek() {
+    const d = new Date();
+    d.setHours(0, 0, 0, 0);
+    d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+    const iso = (x: Date) =>
+      `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`;
+    const fri = new Date(d);
+    fri.setDate(d.getDate() + 4);
+    try {
+      this.focusWeek = await getWeek(iso(d), iso(fri));
+    } catch (e) {
+      this.error = String(e);
+    }
   }
 
   exitFocus() {

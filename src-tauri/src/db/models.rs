@@ -322,7 +322,7 @@ pub struct PinKey {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MirrorPoint {
-    pub kind: String, // note | blueprint | board | storyboard
+    pub kind: String, // note | blueprint | board | storyboard | voice
     pub id: i64,
     pub title: String,
     pub created_at: String,

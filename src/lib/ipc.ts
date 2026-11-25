@@ -127,7 +127,7 @@ export type ActivityDay = {
 };
 
 // "The Mirror" (Sprint 46) — a data-portrait of the whole corpus.
-export type MirrorKind = "note" | "blueprint" | "board" | "storyboard";
+export type MirrorKind = "note" | "blueprint" | "board" | "storyboard" | "voice";
 export type MirrorPoint = {
   kind: MirrorKind;
   id: number;

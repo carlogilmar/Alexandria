@@ -2,10 +2,10 @@
   import { fade } from "svelte/transition";
   import { app } from "$lib/stores/app.svelte";
   import { theme } from "$lib/stores/theme.svelte";
-  import { checkinSrc, type Todo } from "$lib/ipc";
+  import { checkinSrc, type Todo, type WeekListInfo } from "$lib/ipc";
   import CheckinLightbox from "$lib/components/CheckinLightbox.svelte";
   import SidebarFx from "$lib/components/SidebarFx.svelte";
-  import { fmtWork, liveWorkSeconds } from "$lib/tasktime";
+  import { fmtWork, liveWorkSeconds, taskTitleHtml } from "$lib/tasktime";
 
   // Check-in(s) for today's list, shown as a miniature on the stage.
   let focusCheckins = $derived(
@@ -49,6 +49,43 @@
   // WIP split (Sprint 72) — the wall-clock `now` above also drives the timers.
   let wipTodos = $derived(app.focusTodos.filter((t) => t.status === "wip"));
   let restTodos = $derived(app.focusTodos.filter((t) => t.status !== "wip"));
+
+  // ── Week board (Sprint 78): a READ-ONLY Mon–Fri board, today emphasized ──
+  // Built from `app.focusWeek` (loaded on entry / when switching to Week).
+  // Nothing here mutates — planning stays in the Week planner.
+  let weekCols = $derived.by(() => {
+    const data = app.focusWeek;
+    const byDate = new Map<string, WeekListInfo>();
+    for (const l of data?.lists ?? []) if (!l.isBacklog) byDate.set(l.date, l);
+    const byList = new Map<number, Todo[]>();
+    for (const t of data?.todos ?? []) {
+      const a = byList.get(t.listId) ?? [];
+      a.push(t);
+      byList.set(t.listId, a);
+    }
+    const [y, mo, dd] = todayKey.split("-").map(Number);
+    const today = new Date(y, mo - 1, dd);
+    const monday = new Date(today);
+    monday.setDate(today.getDate() - ((today.getDay() + 6) % 7));
+    return [0, 1, 2, 3, 4].map((i) => {
+      const d = new Date(monday);
+      d.setDate(monday.getDate() + i);
+      const key = isoLocal(d);
+      const list = byDate.get(key);
+      // WIP first, then open, then done — the same reading order as the list view.
+      const rank = (t: Todo) => (t.status === "wip" ? 0 : t.status === "done" ? 2 : 1);
+      const todos = [...(list ? (byList.get(list.id) ?? []) : [])].sort((a, b) => rank(a) - rank(b));
+      return {
+        key,
+        day: d.toLocaleDateString(undefined, { weekday: "long" }),
+        date: d.toLocaleDateString(undefined, { month: "short", day: "numeric" }),
+        isToday: key === todayKey,
+        isPast: key < todayKey,
+        todos,
+        done: todos.filter((t) => t.completed).length,
+      };
+    });
+  });
 
   // ── Contribution graph: a GitHub-style heatmap of todos completed per day ──
   const CG_WEEKS = 52; // ~1 year
@@ -190,8 +227,56 @@
         {timeStr}
       </div>
       <div class="mt-2 text-lg font-light text-white/70">{dateStr}</div>
+      <div class="mt-5 inline-flex rounded-full bg-white/10 p-1 text-xs font-medium backdrop-blur" role="tablist" aria-label="Focus view">
+        {#each [{ v: "today" as const, label: "Today" }, { v: "week" as const, label: "Week" }] as t (t.v)}
+          <button
+            type="button"
+            role="tab"
+            aria-selected={app.focusView === t.v}
+            class="rounded-full px-4 py-1 transition-colors {app.focusView === t.v ? 'bg-white/90 text-slate-900' : 'text-white/70 hover:text-white'}"
+            onclick={() => app.setFocusView(t.v)}
+          >{t.label}</button>
+        {/each}
+      </div>
     </div>
 
+    {#if app.focusView === "week"}
+      <!-- Read-only week board: today's column is wider + lit, the rest recede. -->
+      <div class="fw-board w-full max-w-6xl">
+        {#each weekCols as col (col.key)}
+          <section class="fw-col" class:is-today={col.isToday} class:is-past={col.isPast} aria-label="{col.day} {col.date}">
+            <header class="fw-head">
+              <div class="min-w-0">
+                <div class="fw-day">{col.isToday ? "Today" : col.day}</div>
+                <div class="fw-date">{col.isToday ? `${col.day} · ${col.date}` : col.date}</div>
+              </div>
+              {#if col.todos.length > 0}
+                <span class="fw-count">{col.done}/{col.todos.length}</span>
+              {/if}
+            </header>
+            {#if col.todos.length === 0}
+              <p class="fw-empty">{col.isToday ? "Nothing planned today" : "—"}</p>
+            {:else}
+              <ul class="fw-list">
+                {#each col.todos as todo (todo.id)}
+                  <li class="fw-card" class:is-done={todo.completed} class:is-wip={todo.status === "wip"}>
+                    <span class="fw-mark" aria-hidden="true">
+                      {#if todo.completed}
+                        <svg viewBox="0 0 20 20" fill="currentColor" class="h-3 w-3"><path fill-rule="evenodd" d="M16.7 5.3a1 1 0 010 1.42l-7.5 7.5a1 1 0 01-1.42 0l-3.5-3.5a1 1 0 011.42-1.42l2.79 2.8 6.79-6.8a1 1 0 011.42 0z" clip-rule="evenodd"/></svg>
+                      {/if}
+                    </span>
+                    <span class="fw-title">{@html taskTitleHtml(todo.text)}</span>
+                    {#if todo.status === "wip"}
+                      <span class="fw-wip"><span class="h-1.5 w-1.5 animate-pulse rounded-full bg-amber-300"></span>{fmtWork(liveWorkSeconds(todo, now.getTime())) || "0s"}</span>
+                    {/if}
+                  </li>
+                {/each}
+              </ul>
+            {/if}
+          </section>
+        {/each}
+      </div>
+    {:else}
     <div class="w-full max-w-xl">
       {#if app.focusListId === null}
         <!-- No list for today -->
@@ -273,6 +358,7 @@
         {/if}
       {/if}
     </div>
+    {/if}
 
     <!-- Contribution graph: todos completed per day over the last year. -->
     <div class="mt-12 w-full max-w-3xl">
@@ -313,6 +399,106 @@
 </div>
 
 <style>
+  /* ── Read-only week board (Sprint 78) ── */
+  .fw-board {
+    display: flex;
+    gap: 12px;
+    align-items: stretch;
+  }
+  .fw-col {
+    flex: 1 1 0;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 14px;
+    border-radius: 16px;
+    background: rgb(255 255 255 / 0.05);
+    border: 1px solid rgb(255 255 255 / 0.08);
+    backdrop-filter: blur(10px);
+    opacity: 0.6;
+    transition: opacity 0.2s;
+  }
+  .fw-col:hover { opacity: 0.9; }
+  .fw-col.is-past { opacity: 0.4; }
+  .fw-col.is-past:hover { opacity: 0.75; }
+  .fw-col.is-today {
+    flex: 1.7 1 0;
+    opacity: 1;
+    background: rgb(255 255 255 / 0.1);
+    border-color: rgb(255 255 255 / 0.28);
+    box-shadow: 0 0 0 1px rgb(255 255 255 / 0.06), 0 20px 60px -20px rgb(0 0 0 / 0.6);
+  }
+  .fw-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+  .fw-day { font-size: 12px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: rgb(255 255 255 / 0.85); }
+  .fw-date { margin-top: 2px; font-size: 11px; color: rgb(255 255 255 / 0.45); }
+  .is-today .fw-day { font-size: 15px; color: #fff; }
+  .is-today .fw-date { font-size: 12px; color: rgb(255 255 255 / 0.6); }
+  .fw-count {
+    flex-shrink: 0;
+    border-radius: 999px;
+    padding: 2px 8px;
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    background: rgb(255 255 255 / 0.12);
+    color: rgb(255 255 255 / 0.75);
+  }
+  .fw-empty { font-size: 12px; font-weight: 300; color: rgb(255 255 255 / 0.35); }
+  .fw-list { display: flex; flex-direction: column; gap: 6px; max-height: 46vh; overflow-y: auto; }
+  .fw-card {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    border-radius: 10px;
+    padding: 7px 9px;
+    background: rgb(255 255 255 / 0.06);
+    font-size: 12.5px;
+    line-height: 1.35;
+    font-weight: 300;
+  }
+  .is-today .fw-card { font-size: 14.5px; padding: 9px 11px; background: rgb(255 255 255 / 0.09); }
+  .fw-card.is-wip { box-shadow: inset 2px 0 0 rgb(252 211 77 / 0.9); }
+  .fw-card.is-done .fw-title { text-decoration: line-through; color: rgb(255 255 255 / 0.4); }
+  .fw-mark {
+    flex-shrink: 0;
+    margin-top: 2px;
+    display: flex;
+    height: 14px;
+    width: 14px;
+    align-items: center;
+    justify-content: center;
+    border-radius: 999px;
+    border: 1.5px solid rgb(255 255 255 / 0.35);
+  }
+  .is-done .fw-mark { border-color: transparent; background: rgb(110 231 183 / 0.25); color: rgb(167 243 208); }
+  .fw-title {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .fw-wip {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    border-radius: 999px;
+    padding: 1px 7px;
+    font-size: 11px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    background: rgb(251 191 36 / 0.2);
+    color: rgb(253 230 138);
+  }
+  @media (max-width: 900px) {
+    .fw-board { flex-direction: column; }
+    .fw-col.is-today { order: -1; }
+  }
+
   /* Dark stage base — the aurora blobs glow on top of it. */
   .focus-stage {
     background:

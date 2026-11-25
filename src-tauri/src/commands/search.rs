@@ -201,7 +201,7 @@ struct RawPoint {
 
 pub(crate) async fn mirror(pool: &SqlitePool) -> AppResult<MirrorData> {
     // Per-kind mass in unit-native terms; the frontend normalises across all.
-    let queries: [(&str, &str); 4] = [
+    let queries: [(&str, &str); 5] = [
         (
             "note",
             "SELECT id, title, created_at, length(body) AS mass
@@ -231,6 +231,14 @@ pub(crate) async fn mirror(pool: &SqlitePool) -> AppResult<MirrorData> {
                       WHERE p.storyboard_id = s.id)
                   + (SELECT COUNT(*) FROM storyboard_pages p2 WHERE p2.storyboard_id = s.id) AS mass
                FROM storyboards s WHERE s.archived = 0",
+        ),
+        // Voice notes (Sprint 78): mass = seconds recorded; titled by the list
+        // they belong to (the frontend opens that list on click).
+        (
+            "voice",
+            "SELECT v.id AS id, COALESCE(l.title, '') AS title, v.created_at AS created_at,
+                    v.duration_ms / 1000 AS mass
+               FROM voice_notes v LEFT JOIN lists l ON l.id = v.list_id",
         ),
     ];
 
@@ -782,5 +790,19 @@ mod tests {
         let notes: Vec<&MirrorPoint> = data.points.iter().filter(|p| p.kind == "note").collect();
         assert_eq!(notes.len(), 1);
         assert_eq!(notes[0].mass, 11);
+        // A 42s voice note on the list → a `voice` point titled by the list.
+        sqlx::query(
+            "INSERT INTO voice_notes (list_id, path, duration_ms, created_at)
+             VALUES (?1, '/tmp/v.m4a', 42500, datetime('now'))",
+        )
+        .bind(l.id)
+        .execute(&pool)
+        .await
+        .unwrap();
+        let data = mirror(&pool).await.unwrap();
+        let voice: Vec<&MirrorPoint> = data.points.iter().filter(|p| p.kind == "voice").collect();
+        assert_eq!(voice.len(), 1);
+        assert_eq!(voice[0].mass, 42);
+        assert_eq!(voice[0].title, "L");
     }
 }

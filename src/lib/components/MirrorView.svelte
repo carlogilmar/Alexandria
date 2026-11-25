@@ -35,8 +35,11 @@
     { key: "blueprint", label: "Blueprints" },
     { key: "board", label: "Boards" },
     { key: "storyboard", label: "Storyboards" },
+    { key: "voice", label: "Voice notes" },
   ];
-  const TYPE_ORDER: MirrorKind[] = ["note", "blueprint", "board", "storyboard"];
+  const TYPE_ORDER: MirrorKind[] = ["note", "blueprint", "board", "storyboard", "voice"];
+  // Voice notes are spoken notes, so they float ABOVE the terrain with notes.
+  const above = (k: MirrorKind) => k === "note" || k === "voice";
   // Orb colours are derived as a COMPLEMENT of the active bar palette (opposite
   // hue), spread into five coordinated tones — so a shuffle re-themes the whole
   // scene at once. Recomputed when the palette or light/dark changes.
@@ -188,8 +191,8 @@
       by: 0,
     }));
 
-    const notes = pts.filter((p) => p.kind === "note").sort((a, b) => a.x - b.x);
-    const others = pts.filter((p) => p.kind !== "note").sort((a, b) => a.x - b.x);
+    const notes = pts.filter((p) => above(p.kind)).sort((a, b) => a.x - b.x);
+    const others = pts.filter((p) => !above(p.kind)).sort((a, b) => a.x - b.x);
     beeswarm(notes, -HALF - NOTE_GAP, -1);
     beeswarm(others, HALF + OTHER_GAP, 1);
     P = pts;
@@ -293,6 +296,7 @@
     blueprint: (m) => `${m} nodes + edges`,
     board: (m) => `${m} cards + comments`,
     storyboard: (m) => `${m} nodes + pages`,
+    voice: (m) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")} recorded`,
   };
   const MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
   function fmtDate(raw: string) {
@@ -363,6 +367,13 @@
       case "blueprint": app.openBlueprint(p.id); break;
       case "board": app.openFeedbackBoard(p.id); break;
       case "storyboard": app.openStoryboard(p.id); break;
+      case "voice": {
+        // Open the list the note was recorded on (if it still exists).
+        const listId = app.voiceNotes.find((v) => v.id === p.id)?.listId;
+        if (listId != null && app.lists.some((l) => l.id === listId)) app.select(listId);
+        else app.setFlash("That voice note's list no longer exists");
+        break;
+      }
     }
   }
 
@@ -422,7 +433,7 @@
       ctx.strokeStyle = hexA(col, isHover ? 0.45 : 0.14);
       ctx.lineWidth = 1 / k;
       ctx.beginPath();
-      ctx.moveTo(a.x, y + (a.kind === "note" ? r : -r));
+      ctx.moveTo(a.x, y + (above(a.kind) ? r : -r));
       ctx.lineTo(a.x, 0);
       ctx.stroke();
 
@@ -438,6 +449,14 @@
       ctx.beginPath();
       ctx.arc(a.x, y, r, 0, Math.PI * 2);
       ctx.stroke();
+      if (a.kind === "voice") {
+        // A halo ring, echoing the voice orb in the daily list.
+        ctx.strokeStyle = hexA(col, isHover ? 0.85 : 0.5);
+        ctx.lineWidth = 1.2 / k;
+        ctx.beginPath();
+        ctx.arc(a.x, y, r + 2.6, 0, Math.PI * 2);
+        ctx.stroke();
+      }
     }
   }
   // recency 0..1 by x position along the timeline (newer = brighter)
@@ -552,7 +571,7 @@
     <div class="center-note">Reflecting your library…</div>
   {:else if app.mirror && app.mirror.points.length === 0 && app.mirror.lists.length === 0}
     <div class="center-note">
-      Nothing to mirror yet. Create some notes, blueprints, boards or storyboards.
+      Nothing to mirror yet. Create some notes, blueprints, boards, storyboards or voice notes.
     </div>
   {/if}
 
@@ -562,7 +581,7 @@
       <h1 class="title">The Mirror</h1>
       <p class="caption">
         Your daily work as terrain — one bar per list, height &amp; colour = tasks. Above float your
-        <b>notes</b>; below, the <b>blueprints, boards &amp; storyboards</b>, sized by
+        <b>notes</b> and <b>voice notes</b>; below, the <b>blueprints, boards &amp; storyboards</b>, sized by
         weight. Click any orb to open it.
       </p>
     </div>
@@ -578,7 +597,7 @@
             </div>
           {/each}
         </div>
-        <p class="band-note">notes float above · other work below</p>
+        <p class="band-note">notes &amp; voice float above · other work below</p>
         <div class="divider"></div>
         <div class="controls">
           <button onclick={replay} title="Replay the build">▶ Replay</button>
