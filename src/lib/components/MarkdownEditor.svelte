@@ -640,8 +640,8 @@
       if (app.blueprints.some((b) => b.id === id)) app.openBlueprint(id);
       else app.setFlash("That blueprint no longer exists");
     } else if (kind === "storyboard") {
-      if (app.storyboards.some((s) => s.id === id)) app.openStoryboard(id);
-      else app.setFlash("That storyboard no longer exists");
+      // Storyboards were removed (Sprint 78); old links are inert.
+      app.setFlash("Storyboards were removed");
     } else if (kind === "board") {
       if (app.feedbackBoards.some((b) => b.id === id)) app.openFeedbackBoard(id);
       else app.setFlash("That board no longer exists");

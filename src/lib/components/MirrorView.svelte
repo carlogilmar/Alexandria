@@ -34,10 +34,9 @@
     { key: "note", label: "Notes" },
     { key: "blueprint", label: "Blueprints" },
     { key: "board", label: "Boards" },
-    { key: "storyboard", label: "Storyboards" },
     { key: "voice", label: "Voice notes" },
   ];
-  const TYPE_ORDER: MirrorKind[] = ["note", "blueprint", "board", "storyboard", "voice"];
+  const TYPE_ORDER: MirrorKind[] = ["note", "blueprint", "board", "voice"];
   // Voice notes are spoken notes, so they float ABOVE the terrain with notes.
   const above = (k: MirrorKind) => k === "note" || k === "voice";
   // Orb colours are derived as a COMPLEMENT of the active bar palette (opposite
@@ -295,7 +294,6 @@
     note: (m) => `${m.toLocaleString()} chars`,
     blueprint: (m) => `${m} nodes + edges`,
     board: (m) => `${m} cards + comments`,
-    storyboard: (m) => `${m} nodes + pages`,
     voice: (m) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")} recorded`,
   };
   const MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
@@ -366,7 +364,6 @@
       case "note": app.selectNote(p.id); break;
       case "blueprint": app.openBlueprint(p.id); break;
       case "board": app.openFeedbackBoard(p.id); break;
-      case "storyboard": app.openStoryboard(p.id); break;
       case "voice": {
         // Open the list the note was recorded on (if it still exists).
         const listId = app.voiceNotes.find((v) => v.id === p.id)?.listId;
@@ -571,7 +568,7 @@
     <div class="center-note">Reflecting your library…</div>
   {:else if app.mirror && app.mirror.points.length === 0 && app.mirror.lists.length === 0}
     <div class="center-note">
-      Nothing to mirror yet. Create some notes, blueprints, boards, storyboards or voice notes.
+      Nothing to mirror yet. Create some notes, blueprints, boards or voice notes.
     </div>
   {/if}
 
@@ -581,7 +578,7 @@
       <h1 class="title">The Mirror</h1>
       <p class="caption">
         Your daily work as terrain — one bar per list, height &amp; colour = tasks. Above float your
-        <b>notes</b> and <b>voice notes</b>; below, the <b>blueprints, boards &amp; storyboards</b>, sized by
+        <b>notes</b> and <b>voice notes</b>; below, the <b>blueprints &amp; boards</b>, sized by
         weight. Click any orb to open it.
       </p>
     </div>

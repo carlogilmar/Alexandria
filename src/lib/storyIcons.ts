@@ -1,4 +1,4 @@
-// AUTO-GENERATED (scratchpad/gen-icons.mjs) — Storyboard icon set.
+// AUTO-GENERATED (scratchpad/gen-icons.mjs) — the curated icon set behind `:name:` markdown shortcodes (originally the Storyboard icon set; Storyboards were removed in Sprint 78).
 // Concept icons: Lucide (ISC) — single-color line icons, tint via currentColor.
 // Brand logos: Devicon (MIT) — multi-color -original marks (self-colored).
 // The node's `icon` field stores a key here, else it's treated as freeform text/emoji.

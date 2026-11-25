@@ -31,7 +31,7 @@
   // Destinations — double as the nav legend (label + what-it-is + shortcut).
   const destinations: Item[] = [
     { key: "go-home", group: "Go to", label: "Home", sub: "Today & your activity over time", hint: "⌘1", run: () => app.goHome(true) },
-    { key: "go-index", group: "Go to", label: "Library", sub: "All your notes, blueprints, boards & storyboards", run: () => app.openIndex() },
+    { key: "go-index", group: "Go to", label: "Library", sub: "All your notes, blueprints & boards", run: () => app.openIndex() },
     { key: "go-mirror", group: "Go to", label: "The Mirror", sub: "A data-portrait of your whole library", hint: "⌘3", run: () => app.openMirror() },
     { key: "go-feedback", group: "Go to", label: "Feedback", sub: "Kanban boards", run: () => app.openFeedback() },
     { key: "go-activity", group: "Go to", label: "Activity", sub: "Your camera check-ins", hint: "⌘4", run: () => app.openActivity() },
@@ -39,7 +39,6 @@
     { key: "go-planner", group: "Go to", label: "Week planner", sub: "Plan tasks across the week (Mon–Fri) + backlog", hint: "⌘0", run: () => app.openPlanner() },
     { key: "go-hub", group: "Go to", label: "The Hub", sub: "Your editable knowledge index (hero + tabs)", run: () => app.openHub() },
     { key: "go-blueprints", group: "Go to", label: "Blueprints", sub: "Design canvases for planning software", run: () => app.openBlueprints() },
-    { key: "go-storyboards", group: "Go to", label: "Storyboards", sub: "Tiny diagram + note, page by page", run: () => app.openStoryboards() },
     { key: "go-passwords", group: "Go to", label: "Passwords", sub: "Encrypted on-device site passwords", hint: "⌘5", run: () => app.openPasswords() },
   ];
 
@@ -47,7 +46,6 @@
     { key: "add-entity", group: "Create", label: "Add — new entity…", sub: "Open the new-entity picker", hint: "⌘2", run: () => (app.addModalOpen = true) },
     { key: "new-note", group: "Create", label: "New note", run: () => app.newEntity("note", "") },
     { key: "new-board", group: "Create", label: "New feedback board", run: () => app.newFeedbackBoard("New board") },
-    { key: "new-storyboard", group: "Create", label: "New storyboard", run: () => app.newStoryboard() },
     { key: "new-list", group: "Create", label: "Create today's list", run: () => app.newList() },
     { key: "backlog", group: "Go to", label: "Backlog", sub: "Unscheduled tasks, not tied to a day", run: () => app.openBacklog() },
     { key: "focus", group: "Settings", label: "Enter Focus mode (screensaver)", sub: "Animated screensaver of today's list", hint: "⌘6", run: () => app.enterFocus() },

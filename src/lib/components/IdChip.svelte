@@ -2,7 +2,7 @@
   import { app } from "$lib/stores/app.svelte";
 
   type Props = {
-    kind: "list" | "note" | "todo" | "blueprint" | "storyboard" | "board";
+    kind: "list" | "note" | "todo" | "blueprint" | "board";
     id: number;
   };
 

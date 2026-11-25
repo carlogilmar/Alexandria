@@ -201,7 +201,7 @@ struct RawPoint {
 
 pub(crate) async fn mirror(pool: &SqlitePool) -> AppResult<MirrorData> {
     // Per-kind mass in unit-native terms; the frontend normalises across all.
-    let queries: [(&str, &str); 5] = [
+    let queries: [(&str, &str); 4] = [
         (
             "note",
             "SELECT id, title, created_at, length(body) AS mass
@@ -222,15 +222,6 @@ pub(crate) async fn mirror(pool: &SqlitePool) -> AppResult<MirrorData> {
                        JOIN feedback_cards c ON c.id = fc.card_id
                       WHERE c.board_id = b.id) AS mass
                FROM feedback_boards b WHERE b.archived = 0",
-        ),
-        (
-            "storyboard",
-            "SELECT s.id AS id, s.title AS title, s.created_at AS created_at,
-                    (SELECT COUNT(*) FROM storyboard_nodes n
-                       JOIN storyboard_pages p ON p.id = n.page_id
-                      WHERE p.storyboard_id = s.id)
-                  + (SELECT COUNT(*) FROM storyboard_pages p2 WHERE p2.storyboard_id = s.id) AS mass
-               FROM storyboards s WHERE s.archived = 0",
         ),
         // Voice notes (Sprint 78): mass = seconds recorded; titled by the list
         // they belong to (the frontend opens that list on click).

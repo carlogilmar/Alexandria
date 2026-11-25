@@ -10,14 +10,13 @@
   // button only. `initialKind` seeds the filter (⌘2/⌘5 open it pre-filtered).
   let { initialKind = "all" }: { initialKind?: Filter } = $props();
 
-  type Kind = "note" | "blueprint" | "board" | "storyboard";
-  type Filter = Kind | "all" | "pinned" | "archived";
+  type Kind = "note" | "blueprint" | "board";
+  type Filter = Kind | "all" | "archived";
 
   const KINDS: { key: Kind; label: string; one: string; color: string; letter: string }[] = [
     { key: "note", label: "Notes", one: "Note", color: "#2563eb", letter: "N" },
     { key: "blueprint", label: "Blueprints", one: "Blueprint", color: "#0284c7", letter: "B" },
     { key: "board", label: "Boards", one: "Board", color: "#e11d48", letter: "K" },
-    { key: "storyboard", label: "Storyboards", one: "Storyboard", color: "#059669", letter: "S" },
   ];
   const KINDMAP = Object.fromEntries(KINDS.map((k) => [k.key, k])) as Record<Kind, (typeof KINDS)[number]>;
   const PAGE = 10;
@@ -38,16 +37,14 @@
     ...app.notes.map((n) => ({ kind: "note" as const, id: n.id, title: n.title, metric: "", pinned: n.pinned, archived: n.archived, badge: false, updatedAt: n.updatedAt })),
     ...app.blueprints.map((b) => ({ kind: "blueprint" as const, id: b.id, title: b.title, metric: plural(b.nodeCount, "node"), pinned: b.pinned, archived: b.archived, badge: false, updatedAt: b.updatedAt })),
     ...app.feedbackBoards.map((b) => ({ kind: "board" as const, id: b.id, title: b.title, metric: plural(b.cardCount, "card"), pinned: b.pinned, archived: b.archived, badge: true, updatedAt: b.updatedAt })),
-    ...app.storyboards.map((s) => ({ kind: "storyboard" as const, id: s.id, title: s.title, metric: plural(s.pageCount, "page"), pinned: s.pinned, archived: s.archived, badge: false, updatedAt: s.updatedAt })),
   ]);
 
   let counts = $derived.by(() => {
-    const c: Record<Filter, number> = { all: 0, pinned: 0, archived: 0, note: 0, blueprint: 0, board: 0, storyboard: 0 };
+    const c: Record<Filter, number> = { all: 0, archived: 0, note: 0, blueprint: 0, board: 0 };
     for (const r of rows) {
       if (r.archived) { c.archived++; continue; }
       c.all++;
       c[r.kind]++;
-      if (r.pinned) c.pinned++;
     }
     return c;
   });
@@ -55,7 +52,6 @@
   const CHIPS: { key: Filter; label: string; dot: string | null }[] = [
     { key: "all", label: "All", dot: null },
     ...KINDS.map((k) => ({ key: k.key as Filter, label: k.label, dot: k.color })),
-    { key: "pinned", label: "Pinned", dot: "#d97706" },
   ];
 
   // ----- view state -----
@@ -75,7 +71,6 @@
       .filter((r) => {
         if (filter === "archived") return r.archived;
         if (r.archived) return false;
-        if (filter === "pinned") return r.pinned;
         return filter === "all" || r.kind === filter;
       })
       .filter((r) => !query || r.title.toLowerCase().includes(query))
@@ -84,7 +79,7 @@
   let visible = $derived(showAll ? filtered : filtered.slice(0, PAGE));
 
   let heading = $derived(
-    filter === "archived" ? "Archived" : filter === "pinned" ? "Pinned" : q.trim() ? "Matches" : "Latest activity",
+    filter === "archived" ? "Archived" : q.trim() ? "Matches" : "Latest activity",
   );
 
   // "12 min ago" · "3 h ago" · "Yesterday" · "Mon" · "Nov 21"
@@ -111,27 +106,23 @@
   function openItem(k: Kind, id: number) {
     if (k === "note") app.selectNote(id);
     else if (k === "board") app.openFeedbackBoard(id);
-    else if (k === "blueprint") app.openBlueprint(id);
-    else app.openStoryboard(id);
+    else app.openBlueprint(id);
   }
   function togglePin(k: Kind, id: number, pinned: boolean) {
     const next = !pinned;
     if (k === "note") app.setNotePinnedById(id, next);
     else if (k === "board") app.setFeedbackBoardPinned(id, next);
-    else if (k === "blueprint") app.setBlueprintPinned(id, next);
-    else app.setStoryboardPinned(id, next);
+    else app.setBlueprintPinned(id, next);
   }
   function setArchived(k: Kind, id: number, val: boolean) {
     if (k === "note") app.setNoteArchived(id, val);
     else if (k === "board") app.setFeedbackBoardArchived(id, val);
-    else if (k === "blueprint") app.setBlueprintArchived(id, val);
-    else app.setStoryboardArchived(id, val);
+    else app.setBlueprintArchived(id, val);
   }
   function deleteItem(k: Kind, id: number) {
     if (k === "note") app.deleteNoteById(id);
     else if (k === "board") app.deleteFeedbackBoard(id);
-    else if (k === "blueprint") app.deleteBlueprint(id);
-    else app.deleteStoryboard(id);
+    else app.deleteBlueprint(id);
   }
 </script>
 

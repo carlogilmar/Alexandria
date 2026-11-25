@@ -38,8 +38,8 @@
       d: "M3 5a2 2 0 012-2h10a2 2 0 012 2v10a2 2 0 01-2 2H5a2 2 0 01-2-2V5zm3 2a1 1 0 100 2h8a1 1 0 100-2H6zm0 4a1 1 0 100 2h8a1 1 0 100-2H6zm0 4a1 1 0 100 2h5a1 1 0 100-2H6z",
       go: () => app.openIndex(),
       // The Library renders index + the (pre-filtered) blueprints / feedback /
-      // storyboards views, so its hub icon lights up for all of them.
-      active: (v) => v === "index" || v === "blueprints" || v === "feedback" || v === "storyboards",
+      // views, so its hub icon lights up for all of them.
+      active: (v) => v === "index" || v === "blueprints" || v === "feedback",
     },
   ];
 

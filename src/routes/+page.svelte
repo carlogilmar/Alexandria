@@ -23,7 +23,6 @@
   import AddEntityModal from "$lib/components/AddEntityModal.svelte";
   import FocusMode from "$lib/components/FocusMode.svelte";
   import PasswordsView from "$lib/components/PasswordsView.svelte";
-  import StoryboardView from "$lib/components/StoryboardView.svelte";
   import SecondaryPane from "$lib/components/SecondaryPane.svelte";
 
   // Split (reference) pane: draggable divider between the main + reference pane.
@@ -81,8 +80,6 @@
     hub: "The Hub",
     blueprints: "Library",
     blueprint: "Blueprints",
-    storyboards: "Library",
-    storyboard: "Storyboards",
     passwords: "Passwords",
   };
   let viewLabel = $derived(VIEW_LABELS[app.view] ?? "");
@@ -276,10 +273,6 @@
       <LibraryView initialKind="blueprint" />
     {:else if app.view === "blueprint"}
       <BlueprintView />
-    {:else if app.view === "storyboards"}
-      <LibraryView initialKind="storyboard" />
-    {:else if app.view === "storyboard"}
-      <StoryboardView />
     {:else}
       <ListView />
     {/if}
