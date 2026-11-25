@@ -340,7 +340,7 @@ function addCollapsibleSections(md: MarkdownIt): void {
 
 // Native <details> toggling is intercepted here (capture phase) so a click on a
 // section header toggles it WITHOUT tripping a surface's click-to-edit. This is
-// the EPHEMERAL toggle for read-only surfaces (blueprint cards, flashcards). An
+// the EPHEMERAL toggle for read-only surfaces (blueprint cards). An
 // editor preview marked `[data-md-sections="persist"]` handles its own clicks
 // (it writes the open/closed status back to the source), so we bail there and
 // let the click bubble to the editor. A link inside the heading is left alone.
@@ -882,7 +882,7 @@ const CARD_SOLID = new Set([
 ]);
 const CARD_GRADIENT = new Set(["sunset", "ocean", "forest", "dusk", "candy"]);
 const CARD_ENTITY =
-  /^(note|list|flashcard|blueprint|storyboard):(\d+)$/;
+  /^(note|list|blueprint|storyboard):(\d+)$/;
 
 // ```workflow [title] → a numbered chain of steps in a card. One step per
 // non-empty line; `backtick` segments render as tag badges. Wrapped in a card
@@ -1632,8 +1632,6 @@ const LINK_ICONS: Record<string, string> = {
     '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5l1.3 1.3L7.5 4.5"/><path d="M4 10.6l1.3 1.3 2.2-2.3"/><path d="M4 15.7l1.3 1.3 2.2-2.3"/><path d="M10.5 6h6M10.5 11h6M10.5 16h6"/></svg>',
   storyboard:
     '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="2.8" y="5" width="9" height="7" rx="1.4"/><path d="M13.6 6.2h2.2a1 1 0 011 1v6.6a1 1 0 01-1 1H7.2a1 1 0 01-1-1V13" fill="none"/></svg>',
-  flashcard:
-    '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="3" y="4.5" width="14" height="11" rx="1.8"/><path d="M3 8.2h14"/><circle cx="6" cy="6.35" r=".55" fill="currentColor" stroke="none"/></svg>',
   link:
     '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M3 10h14M10 3c1.9 2 1.9 12 0 14M10 3c-1.9 2-1.9 12 0 14"/></svg>',
 };
@@ -1643,7 +1641,6 @@ const LINK_KIND: Record<string, { color: string; label: string }> = {
   board: { color: "#0d9488", label: "Board" },
   list: { color: "#16a34a", label: "List" },
   storyboard: { color: "#db2777", label: "Storyboard" },
-  flashcard: { color: "#d97706", label: "Card" },
 };
 const LINK_GO =
   '<svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M7.3 4.8a1 1 0 000 1.4L11.1 10l-3.8 3.8a1 1 0 101.4 1.4l4.5-4.5a1 1 0 000-1.4L8.7 4.8a1 1 0 00-1.4 0z"/></svg>';

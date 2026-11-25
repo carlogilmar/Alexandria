@@ -5,7 +5,6 @@
   import type {
     BlueprintSummary,
     FeedbackBoardSummary,
-    Flashcard,
     NoteSummary,
     StoryboardSummary,
   } from "$lib/ipc";
@@ -19,8 +18,7 @@
     | "note"
     | "blueprint"
     | "board"
-    | "storyboard"
-    | "flashcard";
+    | "storyboard";
   type Filter = Kind | "all" | "pinned" | "archived";
 
   const KINDS: { key: Kind; label: string; hue: number; icon: string; creatable: boolean; renamable: boolean }[] = [
@@ -28,7 +26,6 @@
     { key: "blueprint", label: "Blueprints", hue: 200, icon: "blueprint", creatable: true, renamable: true },
     { key: "board", label: "Boards", hue: 350, icon: "board", creatable: true, renamable: true },
     { key: "storyboard", label: "Storyboards", hue: 158, icon: "storyboard", creatable: true, renamable: true },
-    { key: "flashcard", label: "Flash cards", hue: 175, icon: "flashcard", creatable: false, renamable: false },
   ];
   const KINDMAP = Object.fromEntries(KINDS.map((k) => [k.key, k])) as Record<Kind, (typeof KINDS)[number]>;
 
@@ -38,7 +35,6 @@
     blueprint: '<rect x="3" y="3" width="5" height="5" rx="1" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="12" y="12" width="5" height="5" rx="1" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 5.5h4v6.5" fill="none" stroke="currentColor" stroke-width="1.4"/>',
     board: '<rect x="3" y="3" width="4" height="14" rx="1" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="8.5" y="3" width="4" height="10" rx="1" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="14" y="3" width="3.5" height="7" rx="1" fill="none" stroke="currentColor" stroke-width="1.4"/>',
     storyboard: '<rect x="3" y="5" width="14" height="10" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M7 5v10M13 5v10" stroke="currentColor" stroke-width="1.4"/>',
-    flashcard: '<rect x="3.5" y="5" width="13" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M7 9h6M7 12h4" stroke="currentColor" stroke-width="1.4"/>',
   };
 
   type Row = {
@@ -72,16 +68,12 @@
   function boardRow(b: FeedbackBoardSummary): Row {
     return { kind: "board", id: b.id, title: b.title, meta: `${plural(b.cardCount, "card")} · ${fmtUpdated(b.updatedAt)}`, pinned: b.pinned, archived: b.archived, badge: true, hue: 350, sortKey: b.updatedAt };
   }
-  function cardRow(c: Flashcard): Row {
-    return { kind: "flashcard", id: c.id, title: c.title, meta: fmtUpdated(c.updatedAt), pinned: c.pinned, archived: c.archived, badge: true, hue: 175, sortKey: c.updatedAt };
-  }
 
   let rows = $derived<Row[]>([
     ...app.notes.map(noteRow),
     ...app.blueprints.map(blueprintRow),
     ...app.storyboards.map(storyboardRow),
     ...app.feedbackBoards.map(boardRow),
-    ...app.flashcards.map(cardRow),
   ]);
 
   let counts = $derived.by(() => {
@@ -152,30 +144,26 @@
 if (k === "note") app.selectNote(id);
     else if (k === "board") app.openFeedbackBoard(id);
     else if (k === "blueprint") app.openBlueprint(id);
-    else if (k === "storyboard") app.openStoryboard(id);
-    else app.openFlashcardInDeck(id);
+    else app.openStoryboard(id);
   }
   function togglePin(k: Kind, id: number, pinned: boolean) {
     const next = !pinned;
 if (k === "note") app.setNotePinnedById(id, next);
     else if (k === "board") app.setFeedbackBoardPinned(id, next);
     else if (k === "blueprint") app.setBlueprintPinned(id, next);
-    else if (k === "storyboard") app.setStoryboardPinned(id, next);
-    else app.toggleFlashcardPin(id);
+    else app.setStoryboardPinned(id, next);
   }
   function setArchived(k: Kind, id: number, val: boolean) {
 if (k === "note") app.setNoteArchived(id, val);
     else if (k === "board") app.setFeedbackBoardArchived(id, val);
     else if (k === "blueprint") app.setBlueprintArchived(id, val);
-    else if (k === "storyboard") app.setStoryboardArchived(id, val);
-    else app.setFlashcardArchived(id, val);
+    else app.setStoryboardArchived(id, val);
   }
   function deleteItem(k: Kind, id: number) {
 if (k === "note") app.deleteNoteById(id);
     else if (k === "board") app.deleteFeedbackBoard(id);
     else if (k === "blueprint") app.deleteBlueprint(id);
-    else if (k === "storyboard") app.deleteStoryboard(id);
-    else app.deleteFlashcardById(id);
+    else app.deleteStoryboard(id);
   }
   function renameItem(k: Kind, id: number, current: string) {
     const next = prompt("Rename", current);

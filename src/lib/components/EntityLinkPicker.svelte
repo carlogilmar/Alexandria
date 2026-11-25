@@ -4,7 +4,6 @@
   type LinkKind =
     | "note"
     | "list"
-    | "flashcard"
     | "blueprint";
   type Item = { kind: LinkKind; id: number; title: string; sub: string };
 
@@ -25,7 +24,6 @@
   const KIND_HUE: Record<LinkKind, number> = {
     note: 217,
     list: 152,
-    flashcard: 175,
     blueprint: 200,
   };
 
@@ -40,10 +38,6 @@
     for (const l of app.lists) {
       if (l.archived) continue;
       out.push({ kind: "list", id: l.id, title: l.title, sub: l.date });
-    }
-    for (const c of app.flashcards) {
-      if (c.archived) continue;
-      out.push({ kind: "flashcard", id: c.id, title: c.title, sub: "card" });
     }
     for (const b of app.blueprints) {
       if (b.archived) continue;

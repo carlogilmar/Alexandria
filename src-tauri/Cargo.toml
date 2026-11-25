@@ -12,7 +12,12 @@ edition = "2021"
 # to make the lib name unique and wouldn't conflict with the bin name.
 # This seems to be only an issue on Windows, see https://github.com/rust-lang/cargo/issues/8519
 name = "alexandria_lib"
-crate-type = ["staticlib", "cdylib", "rlib"]
+# Desktop-only app: the binary links the `rlib`. The template's extra
+# `staticlib` + `cdylib` (only needed for iOS/Android) made the release build
+# compile + link the whole crate three times at opt-level 3, and macOS was
+# SIGKILLing rustc for running out of memory. Add them back only if a mobile
+# target is ever introduced.
+crate-type = ["rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }

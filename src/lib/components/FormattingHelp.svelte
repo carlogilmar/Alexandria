@@ -50,7 +50,7 @@
         { syntax: "```lettering blue … ```", does: "Big, centered display-type title (Oswald) for announcements. Optional color/gradient (a gradient becomes gradient text). Each line is centered." },
         { syntax: "```workflow <title> … ```", does: "A numbered chain of steps (one per line) in a card — hover a step, and a 📷 button copies it as an image. Wrap parts in `backticks` to tag them. Slash command: Workflow." },
         { syntax: "```list … ```", does: "A simple list of ideas — one row each, hover-friendly. Add ` — description` for an optional detail row, and end with ` - <color>` (red · orange · amber · green · teal · blue · violet · pink · gray) to tint that row. Slash command: List of ideas." },
-        { syntax: "```links <title> … ```", does: "A “related items” list of internal links — one `[label](note:5)` per line (note · list · flashcard · blueprint · storyboard · board, plus external URLs). Each row shows a kind-colored icon + label + kind, and clicks navigate. Optional title (default “References”). Slash command: Reference list." },
+        { syntax: "```links <title> … ```", does: "A “related items” list of internal links — one `[label](note:5)` per line (note · list · blueprint · storyboard · board, plus external URLs). Each row shows a kind-colored icon + label + kind, and clicks navigate. Optional title (default “References”). Slash command: Reference list." },
         { syntax: "```linkchips <title> … ```", does: "The same links rendered as compact “see also” pills (kind-colored dot + label). Best for a short set beside other content. Slash command: Reference chips." },
         { syntax: "```files … ```", does: "Changed-files list for PR/code docs — one file per line: `M path — note`. Status A/M/D/R → a colored `new`/`edit`/`delete`/`rename` label; path shows dir/name; the note is a black description row with inline markdown. End a line with `pulse` to make that file breathe. Slash command: Changed files." },
         { syntax: "```stats [theme] … ```", does: "A row of metric cards — one `Label: value` per line (`+N`/`-N` colored). Optional surface theme (github [default] · light · dark · midnight · slate) + a `heading:` line adds a GitHub-style header bar. End a line with `pulse` to make that card breathe. Slash command: Stat cards." },
@@ -66,8 +66,8 @@
     {
       title: "Links & embeds",
       rows: [
-        { syntax: "[label](note:5)", does: "Link to a note / list / flashcard / blueprint (use the link button)" },
-        { syntax: "{{note:5}}  (own line)", does: "Embed a note / list / todo / flashcard inline" },
+        { syntax: "[label](note:5)", does: "Link to a note / list / blueprint (use the link button)" },
+        { syntax: "{{note:5}}  (own line)", does: "Embed a note / list / todo inline" },
         { syntax: "![alt](url)  or paste an image", does: "Image (also via Insert image)" },
       ],
     },
@@ -78,7 +78,7 @@
         { syntax: "heading: … (first block)", does: "Optional GitHub-style header bar above the grid — a `heading:` (+ optional `desc:`) as the very first block, before the first ---. Shows the title, subtitle, and card count; wraps the grid in a panel." },
         { syntax: "title: My site", does: "Card heading (the only required field)" },
         { syntax: "desc: Short description", does: "Small description line" },
-        { syntax: "link: https://…  or  blueprint:12", does: "External URL (opens in browser) or an internal entity note/list/flashcard/blueprint:id (opens in-app). Omit for a non-clickable card." },
+        { syntax: "link: https://…  or  blueprint:12", does: "External URL (opens in browser) or an internal entity note/list/blueprint:id (opens in-app). Omit for a non-clickable card." },
         { syntax: "color: blue", does: "Tint: red · orange · amber · green · teal · blue · violet · pink · gray · black.  Gradients: sunset · ocean · forest · dusk · candy" },
         { syntax: "filled: true", does: "Bold, darker saturated background with white text (solid colors only)" },
         { syntax: "icon: 📊", does: "Any emoji, shown top-left" },

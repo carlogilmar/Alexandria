@@ -634,8 +634,8 @@
       if (app.lists.some((l) => l.id === id)) app.select(id);
       else app.setFlash("That list no longer exists");
     } else if (kind === "flashcard") {
-      if (app.flashcards.some((c) => c.id === id)) app.openFlashcardInDeck(id);
-      else app.setFlash("That flashcard no longer exists");
+      // The Flash Deck was removed (Sprint 77); old links are inert.
+      app.setFlash("Flash cards were removed");
     } else if (kind === "blueprint") {
       if (app.blueprints.some((b) => b.id === id)) app.openBlueprint(id);
       else app.setFlash("That blueprint no longer exists");

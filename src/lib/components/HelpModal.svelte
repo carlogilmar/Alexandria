@@ -10,7 +10,7 @@
         { keys: "⌘ 1", label: "Home" },
         { keys: "⌘ 2", label: "Add — create a new entity" },
         { keys: "⌘ 3", label: "The Mirror — a portrait of your library" },
-        { keys: "⌘ 4", label: "Activity — when you've worked" },
+        { keys: "⌘ 4", label: "Activity — your camera check-ins" },
         { keys: "⌘ 5", label: "Passwords — encrypted vault" },
         { keys: "⌘ 6", label: "Screensaver — Focus mode" },
         { keys: "⌘ 7", label: "Split view — reference pane" },

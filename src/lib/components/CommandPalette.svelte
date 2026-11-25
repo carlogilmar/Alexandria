@@ -34,11 +34,10 @@
     { key: "go-index", group: "Go to", label: "Library", sub: "All your notes, blueprints, boards & storyboards", run: () => app.openIndex() },
     { key: "go-mirror", group: "Go to", label: "The Mirror", sub: "A data-portrait of your whole library", hint: "⌘3", run: () => app.openMirror() },
     { key: "go-feedback", group: "Go to", label: "Feedback", sub: "Kanban boards", run: () => app.openFeedback() },
-    { key: "go-activity", group: "Go to", label: "Activity", sub: "When you've been working", hint: "⌘4", run: () => app.openActivity() },
+    { key: "go-activity", group: "Go to", label: "Activity", sub: "Your camera check-ins", hint: "⌘4", run: () => app.openActivity() },
     { key: "go-dashboard", group: "Go to", label: "Dashboard", sub: "Task performance over a period", hint: "⌘9", run: () => app.openDashboard() },
     { key: "go-planner", group: "Go to", label: "Week planner", sub: "Plan tasks across the week (Mon–Fri) + backlog", hint: "⌘0", run: () => app.openPlanner() },
     { key: "go-hub", group: "Go to", label: "The Hub", sub: "Your editable knowledge index (hero + tabs)", run: () => app.openHub() },
-    { key: "go-deck", group: "Go to", label: "Flash Deck", sub: "Your flashcards", run: () => app.openFlashDeck() },
     { key: "go-blueprints", group: "Go to", label: "Blueprints", sub: "Design canvases for planning software", run: () => app.openBlueprints() },
     { key: "go-storyboards", group: "Go to", label: "Storyboards", sub: "Tiny diagram + note, page by page", run: () => app.openStoryboards() },
     { key: "go-passwords", group: "Go to", label: "Passwords", sub: "Encrypted on-device site passwords", hint: "⌘5", run: () => app.openPasswords() },
@@ -47,7 +46,6 @@
   const actions: Item[] = [
     { key: "add-entity", group: "Create", label: "Add — new entity…", sub: "Open the new-entity picker", hint: "⌘2", run: () => (app.addModalOpen = true) },
     { key: "new-note", group: "Create", label: "New note", run: () => app.newEntity("note", "") },
-    { key: "new-card", group: "Create", label: "New flashcard", run: () => app.newEntity("flashcard", "") },
     { key: "new-board", group: "Create", label: "New feedback board", run: () => app.newFeedbackBoard("New board") },
     { key: "new-storyboard", group: "Create", label: "New storyboard", run: () => app.newStoryboard() },
     { key: "new-list", group: "Create", label: "Create today's list", run: () => app.newList() },
@@ -68,10 +66,6 @@
     for (const n of app.notes) {
       if (n.archived) continue;
       out.push({ key: `note-${n.id}`, group: "Notes", label: n.title, sub: n.date, run: () => app.selectNote(n.id) });
-    }
-    for (const c of app.flashcards) {
-      if (c.archived) continue;
-      out.push({ key: `fc-${c.id}`, group: "Flashcards", label: c.title, run: () => app.openFlashcardInDeck(c.id) });
     }
     for (const b of app.feedbackBoards) {
       if (b.archived) continue;

@@ -16,7 +16,6 @@
   import DashboardView from "$lib/components/DashboardView.svelte";
   import PlannerView from "$lib/components/PlannerView.svelte";
   import HubView from "$lib/components/HubView.svelte";
-  import FlashDeckView from "$lib/components/FlashDeckView.svelte";
   import BlueprintView from "$lib/components/BlueprintView.svelte";
   import TopNav from "$lib/components/TopNav.svelte";
   import CommandPalette from "$lib/components/CommandPalette.svelte";
@@ -80,7 +79,6 @@
     dashboard: "Dashboard",
     planner: "Planner",
     hub: "The Hub",
-    flashdeck: "Flash Deck",
     blueprints: "Library",
     blueprint: "Blueprints",
     storyboards: "Library",
@@ -272,8 +270,6 @@
       <PlannerView />
     {:else if app.view === "hub"}
       <HubView />
-    {:else if app.view === "flashdeck"}
-      <FlashDeckView />
     {:else if app.view === "passwords"}
       <PasswordsView />
     {:else if app.view === "blueprints"}
