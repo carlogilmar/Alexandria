@@ -24,6 +24,7 @@
   import FocusMode from "$lib/components/FocusMode.svelte";
   import PasswordsView from "$lib/components/PasswordsView.svelte";
   import SecondaryPane from "$lib/components/SecondaryPane.svelte";
+  import CloseConfirm from "$lib/components/CloseConfirm.svelte";
 
   // Split (reference) pane: draggable divider between the main + reference pane.
   let splitFraction = $state(0.55);
@@ -84,9 +85,40 @@
   };
   let viewLabel = $derived(VIEW_LABELS[app.view] ?? "");
 
+  // Close guard (Sprint 80): ⌘W sits next to ⌘E, so a window close request
+  // (⌘W or the red traffic light) asks first instead of closing. A second ⌘W
+  // while the dialog is open confirms. Best-effort: no-op in a plain browser.
+  let closeConfirmOpen = $state(false);
+
+  async function closeWindowNow() {
+    closeConfirmOpen = false;
+    const { getCurrentWindow } = await import("@tauri-apps/api/window");
+    await getCurrentWindow().destroy();
+  }
+
   onMount(() => {
     theme.init();
     app.init();
+
+    let unlisten: (() => void) | undefined;
+    let disposed = false;
+    import("@tauri-apps/api/window")
+      .then(({ getCurrentWindow }) =>
+        getCurrentWindow().onCloseRequested((event) => {
+          event.preventDefault();
+          if (closeConfirmOpen) void closeWindowNow();
+          else closeConfirmOpen = true;
+        }),
+      )
+      .then((fn) => {
+        if (disposed) fn();
+        else unlisten = fn;
+      })
+      .catch((err) => console.warn("[close guard] couldn't intercept window close:", err));
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
   });
 
   function isTypingInEditable(target: EventTarget | null): boolean {
@@ -323,6 +355,10 @@
 
 {#if app.helpOpen}
   <HelpModal />
+{/if}
+
+{#if closeConfirmOpen}
+  <CloseConfirm onKeep={() => (closeConfirmOpen = false)} onClose={closeWindowNow} />
 {/if}
 
 {#if app.addModalOpen}
