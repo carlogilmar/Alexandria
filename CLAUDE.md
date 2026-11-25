@@ -64,10 +64,8 @@ src/
       HelpModal.svelte               # `?` shortcuts modal
       AddEntityModal.svelte          # "+ Add" picker from sidebar
       ListView/NoteView/ArticleView.svelte  # (WorkflowView removed — Sprint 50)
-      LibraryView.svelte             # "Library" — unified browser for all
-                                     #   entities (Sprint 47; replaced
-                                     #   SummaryView + the Blueprints/Feedback/
-                                     #   Storyboards index views)
+      LibraryView.svelte             # "Library" — counting chips + latest ten
+                                     #   (Sprint 47; simplified Sprint 78)
       MirrorView.svelte              # "The Mirror" — canvas data-portrait (Sprint 46)
       MapTextNode / MapCommentNode / MapTitleNode  # decorative canvas nodes,
                                      #   now used ONLY by Blueprints (the
@@ -127,7 +125,7 @@ sidebar button.
 
 Current view values: `home · list · note · index ·
 mirror · feedback · feedback-board · activity · dashboard · planner · hub ·
-blueprints · blueprint · storyboards · storyboard · passwords`.
+blueprints · blueprint · passwords`.
 
 UI labels diverge from internal names where renames happened — the
 internal name stays to avoid touching every callsite. The six primary
@@ -139,7 +137,7 @@ unchanged:
 |----------|----------------------|----------|
 | home     | Home (also logo)     | ⌘1       |
 | blueprints| (no toolbar icon)   | ⌘2 (Sprint 47 — TopNav button removed; ⌘2 still opens the Library pre-filtered to Blueprints) |
-| index    | Library              | ⌘3 (Sprint 47 — Library; `blueprints`/`feedback`/`storyboards` views now also render `LibraryView` pre-filtered, and the Library hub icon is active for all of them) |
+| index    | Library              | ⌘3 (Sprint 47 — Library; `blueprints`/`feedback` views now also render `LibraryView` pre-filtered, and the Library hub icon is active for all of them) |
 | mirror   | The Mirror           | ⌘4 (Sprint 46 — replaced the Garden/Visualization) |
 | feedback | (no toolbar icon)    | ⌘5 (Sprint 47 — TopNav button removed; ⌘5 still opens the Library pre-filtered to Boards) |
 | activity | Activity             | ⌘6       |
@@ -240,11 +238,12 @@ In `onConnect`, edges are rejected if either endpoint is `text`,
 
 The old free-text index doc is preserved in the `index_doc` table but
 not surfaced anywhere. `app.view = "index"` renders `LibraryView.svelte`
-(Sprint 47 — the unified entity browser). The `blueprints`, `feedback`,
-and `storyboards` view values also render `LibraryView` (with a different
-`initialKind` prop), so those four destinations are one consolidated
-view; only the entity *editors* (`blueprint`/`feedback-board`/
-`storyboard`) remain distinct.
+(Sprint 47; simplified in Sprint 78 to counting chips All · Notes ·
+Blueprints · Boards + the latest ten by `updatedAt` + "Show all", hover-only
+pin/archive/delete, an Archived link; no New button — create via the
+sidebar). The `blueprints` and `feedback` view values also render
+`LibraryView` (with a different `initialKind` prop); only the entity
+*editors* (`blueprint`/`feedback-board`) remain distinct.
 
 ### "The Mirror" is a single `<canvas>` (Sprint 46)
 
@@ -254,7 +253,7 @@ drag-pan in world coords) and a hand-rolled easing/stagger build
 animation — no chart lib, no d3-force, CSP/offline-clean. Data comes
 from the backend `get_mirror` command (`app.mirror`); orb radius is a
 global `log(1+mass)` normalisation so types compare fairly. Bars are
-contiguous & centered; orbs beeswarm (notes above, other types below).
+contiguous & centered; orbs beeswarm (notes + voice notes above, blueprints/boards below; Sprint 78 added `voice`).
 Clicking an orb navigates to its entity. The Garden (`GardenView` +
 `garden.ts`, d3-force) it replaced was deleted.
 
@@ -262,7 +261,7 @@ Clicking an orb navigates to its entity. The Garden (`GardenView` +
 
 ### Migrations
 
-Files in `src-tauri/migrations/0001_…sql` … `0033_…sql`, monotonically
+Files in `src-tauri/migrations/0001_…sql` … `0034_…sql`, monotonically
 numbered, applied at startup. To add one:
 
 1. Create `00NN_<short_name>.sql`.
@@ -353,18 +352,8 @@ numbered, applied at startup. To add one:
   lives only in `AppState.vault_key` (backend memory, zeroized on lock);
   see `commands/secrets.rs`. No entity-table conventions apply here.
 - `storyboards` + `storyboard_pages` + `storyboard_nodes` + `storyboard_edges`:
-  **Storyboards** (Sprint 43, migration `0024`) — a sequence of pages, each a
-  tiny canvas + a markdown note. Cloned-and-simplified from Blueprints with a
-  **pages** layer: `storyboard_pages(position, note)` are the ordered slides;
-  nodes/edges belong to a **page** (`page_id`). Node `kind` is `box · icon ·
-  header · comment` (box/icon connectable + 4 handles; header/comment reuse
-  `MapTitleNode`/`MapCommentNode`). `get_storyboard` returns
-  `{storyboard, pages, nodes, edges}` (all pages at once; the editor filters by
-  `currentPageId`). Autosave per mutation; canvas edits touch the storyboard's
-  `updated_at`, note edits the page's. `commands/storyboards.rs`,
-  `StoryboardEditor.svelte` (reuses the combined-`$effect` sync + identity
-  caches + presenter pattern), reached via the command palette + `storyboard:id`
-  entity link. v1 has Present (slideshow); PNG export is a fast-follow.
+  REMOVED in Sprint 78 (migration `0034` drops all four). Powered markdown covers
+  small diagrams now. `$lib/storyIcons.ts` survives — it backs `:name:` icons.
 - `checkins`: the **camera check-ins** gallery (Sprint 42, migration `0023`).
   `checkins(id, list_id →lists ON DELETE SET NULL, path, created_at)` — one
   webcam GIF per today's-list creation (opt-in). `path` is the GIF's file in
@@ -436,7 +425,21 @@ numbered, applied at startup. To add one:
 4. Don't launch the app. The author runs `pnpm tauri dev` and checks
    that migrations apply and that the change works (see "When developing").
 
-Last updated: end of Sprint 77 (Voice orb · planner media · sidebar clarity · cleanup. (1) PLANNER: day
+Last updated: end of Sprint 78 (Simpler Library · voice in the Mirror · week in Focus · Storyboards removed.
+(1) LIBRARY rewritten (picked option A from a 3-way Design-canvas mockup): counting CHIPS (All · Notes ·
+Blueprints · Boards, each with its count — they both answer "how much" and filter; Pinned dropped, pins live
+in the sidebar) + a "Latest activity" card of the TEN most recently updated rows (type letter tile, title,
+pin mark, type, size metric, relative time) + "Show all N →"; hover-only pin/archive/delete; a small Archived
+link; NO New button, no grid/list/sort/rename. (2) MIRROR: voice notes are a new `voice` orb (backend
+`get_mirror` query on voice_notes⟕lists, mass = seconds, title = list title; +test) floating ABOVE with notes,
+with a halo ring; click opens the note's list. (3) FOCUS: a Today / Week switch (`focusView`, localStorage,
+default Week); Week = a READ-ONLY Mon–Fri board (`focusWeek` via `loadFocusWeek` → `get_week`, separate from
+the planner's `week`), today's column wider/brighter, others dimmed, WIP live timers, no actions, no Backlog.
+(4) STORYBOARDS REMOVED full-stack (migration `0034` drops the 4 tables + storyboard pin_order rows;
+`commands/storyboards.rs`, models, ipc, store slice, `storyboard`/`storyboards` views, StoryboardView/Editor/
+StoryBoxNode/StoryIconNode, and the kind everywhere; old `storyboard:N` links flash "Storyboards were
+removed"; `storyIcons.ts` kept for `:name:` icons). 94 cargo tests + svelte-check + build pass. See
+documentation/SPRINT78.md. — earlier: Sprint 77 (Voice orb · planner media · sidebar clarity · cleanup. (1) PLANNER: day
 columns show a picture-of-the-day THUMBNAIL (opens `CheckinLightbox`) + a camera button on today
 (`captureDayCheckin(date)` = createList + captureListCheckin), and a voice-note PLAY button (newest note,
 count badge; no recording on the planner). (2) VOICE ORB: `VoiceOrb.svelte` = an accent play button ringed by
