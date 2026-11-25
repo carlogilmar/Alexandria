@@ -57,7 +57,7 @@ src/
   app.html
   lib/
     components/
-      Sidebar.svelte                 # left rail; search + Today/Backlog/Add +
+      Sidebar.svelte                 # left rail; Hub + search + Today/Week + New… +
                                      #   unified drag-reorderable Pinned list (Sprint 49)
       Welcome.svelte                 # home view; Today card + Jump-back-in +
                                      #   contribution calendar (Sprint 48)
@@ -77,7 +77,8 @@ src/
                                      # (FeedbackBoardsView removed — Sprint 47)
       FeedbackBoardView.svelte       # kanban columns + DnD
       FeedbackCardPanel.svelte       # card detail slide-in
-      ActivityView.svelte            # Kandinsky weekly grid
+      ActivityView.svelte            # camera check-in gallery (grid removed Sprint 77)
+      VoiceOrb.svelte                # voice-note orb: play button + waveform ring (Sprint 77)
       MarkdownEditor.svelte          # click-to-edit / blur-to-save md editor
       IdChip.svelte
     stores/
@@ -125,7 +126,7 @@ destination, add a string to the union, add a `route` case, add a
 sidebar button.
 
 Current view values: `home · list · note · index ·
-mirror · feedback · feedback-board · activity · dashboard · planner · hub · flashdeck ·
+mirror · feedback · feedback-board · activity · dashboard · planner · hub ·
 blueprints · blueprint · storyboards · storyboard · passwords`.
 
 UI labels diverge from internal names where renames happened — the
@@ -142,7 +143,6 @@ unchanged:
 | mirror   | The Mirror           | ⌘4 (Sprint 46 — replaced the Garden/Visualization) |
 | feedback | (no toolbar icon)    | ⌘5 (Sprint 47 — TopNav button removed; ⌘5 still opens the Library pre-filtered to Boards) |
 | activity | Activity             | ⌘6       |
-| flashdeck| Flash Deck           | ⌘7       |
 | passwords| Passwords            | ⌘8 (Sprint 41 — encrypted site-password vault) |
 
 `TopNav.svelte` also hosts the **back** button (`app.back()`, ⌘[) —
@@ -262,7 +262,7 @@ Clicking an orb navigates to its entity. The Garden (`GardenView` +
 
 ### Migrations
 
-Files in `src-tauri/migrations/0001_…sql` … `0031_…sql`, monotonically
+Files in `src-tauri/migrations/0001_…sql` … `0033_…sql`, monotonically
 numbered, applied at startup. To add one:
 
 1. Create `00NN_<short_name>.sql`.
@@ -334,13 +334,8 @@ numbered, applied at startup. To add one:
   No entity references, no partial unique index. Edges persist `source_handle`/`target_handle`
   (`t|r|b|l` — cards have four connection points, loose connection mode)
   plus a `label`. Canvas mutations touch the parent's `updated_at`.
-- `flashcards` + `flashcard_categories`: the Flash Deck (Sprint 20). One global
-  deck; a card has a markdown `body`, optional `image_url` (else generative art),
-  `emoji` + `color` accents, optional `category_id` (ON DELETE SET NULL), and a
-  manual `position`. Categories ("suits") carry a color + icon. Generative card
-  art is a seeded flat-geometric SVG (`$lib/cardArt.ts`); `FlashCard.svelte` is
-  the front, `FlashCardPanel`/`FlashStudyView` add a front↔back flip.
-  `{{flashcard:id}}` embeds + `flashcard:id` links like other entities.
+- `flashcards` + `flashcard_categories`: REMOVED in Sprint 77 (migration `0033`
+  drops both). The Flash Deck (Sprint 20) was an unused experiment.
 - Mermaid: there is **no diagram entity/table** (the Sprint 14 `diagrams`
   table was removed in Sprint 16 — migration `0011` created it, `0012`
   drops it). Mermaid now lives **only** as inline ```` ```mermaid ````
@@ -399,6 +394,15 @@ numbered, applied at startup. To add one:
   build script, not in our code.
 - **`map_nodes` / `map_edges` were dropped in Sprint 40** (migration
   `0021`); the paragraph below is historical (those tables no longer exist).
+- **Installed app + dev mode share one DB.** Quit the installed Alexandria before
+  `pnpm tauri dev` when a migration is pending. Once dev applies a new migration,
+  the older installed build won't start (sqlx finds an unknown applied migration),
+  so rebuild it with `pnpm tauri build` (Sprint 77).
+- **`failed to run command cargo metadata`** from `pnpm tauri dev` hides the real
+  error. Run `cd src-tauri && cargo metadata --format-version 1 >/dev/null` to see
+  it. Often it's a VPN blocking crates.io downloads (Sprint 77).
+- **Release build `rustc` SIGKILL** = out of memory. The lib is `crate-type =
+  ["rlib"]` only (no iOS/Android `staticlib`/`cdylib`); keep it that way (Sprint 77).
 - **Migrations 0006 / 0008 / 0010** recreate `map_nodes` (and
   `map_edges` to refresh the FK). If you alter `map_nodes`'s CHECK
   again, follow the same pattern.
@@ -432,7 +436,24 @@ numbered, applied at startup. To add one:
 4. Don't launch the app. The author runs `pnpm tauri dev` and checks
    that migrations apply and that the change works (see "When developing").
 
-Last updated: end of Sprint 76 (The WEEK PLANNER AS A BOARD — `PlannerView.svelte` reshaped from stacked vertical
+Last updated: end of Sprint 77 (Voice orb · planner media · sidebar clarity · cleanup. (1) PLANNER: day
+columns show a picture-of-the-day THUMBNAIL (opens `CheckinLightbox`) + a camera button on today
+(`captureDayCheckin(date)` = createList + captureListCheckin), and a voice-note PLAY button (newest note,
+count badge; no recording on the planner). (2) VOICE ORB: `VoiceOrb.svelte` = an accent play button ringed by
+the note's WAVEFORM as radial rays (`$lib/voicewave.ts` `loadPeaks` via Web Audio decode, cached per session;
+`fallbackPeaks` placeholder); the ring fills clockwise as it plays; one note plays at a time (module-level
+`active`); UNHEARD notes BREATHE (accent pulse) until first play — migration `0032` adds
+`voice_notes.played_at`, `mark_voice_note_played` sets it once (COALESCE). In ListView the orb sits on its OWN
+centered row (xl, label below, click toggles the per-note list of sm orbs). (3) SIDEBAR: Backlog button
+removed (it's the planner's first column); Today (blue date-tile icon) vs Week (teal bars glyph), icon + one
+word, no badges; Hub gets an open-book icon; Add → dashed "New…". (4) BUILD: `crate-type = ["rlib"]` (the
+template's staticlib+cdylib tripled release compile memory → rustc SIGKILL). (5) CLEANUP: FLASH DECK
+REMOVED full-stack (migration `0033` drops `flashcards`/`flashcard_categories` + flashcard pin_order rows;
+`commands/flashcards.rs`, models, ipc, store slice, `flashdeck` view, Flash* components, `cardArt.ts`, and
+the `flashcard` kind everywhere; old `flashcard:N` links just flash "Flash cards were removed"). ACTIVITY's
+Kandinsky weekly GRID REMOVED (`get_weekly_activity` + `WeeklyActivity` gone) — Activity (⌘4, camera icon)
+is now only the check-in gallery. 98 cargo tests + svelte-check + build pass. See documentation/SPRINT77.md.
+— earlier: Sprint 76 (The WEEK PLANNER AS A BOARD — `PlannerView.svelte` reshaped from stacked vertical
 day sections into a kanban with DAY COLUMNS (Backlog · Mon–Fri, side by side, flex-fill + horizontal scroll, each
 column scrolls on its own, like FeedbackBoardView). Chosen over status columns (author: tasks replaced boards for
 tracking ticket WIP, so the planner borrows the board structure; status rides on the card). Cards WRAP (line-clamp-4,
