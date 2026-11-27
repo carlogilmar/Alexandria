@@ -119,6 +119,27 @@ request is intercepted (`onCloseRequested` + `preventDefault` in
 window; "Close window" calls `getCurrentWindow().destroy()` (new capability
 `core:window:allow-destroy`). A second ⌘W while the dialog is open closes.
 
+## Also in this sprint: listening in the Mirror
+
+Voice orbs used to open the list a note was recorded on, so hearing one meant
+leaving the Mirror. And almost every day has a selfie (camera check-in) that
+the Mirror never showed. Both now live inside the Mirror (`MirrorView.svelte`
+only, no backend change):
+
+- **Click a voice orb to play it in place**; click again to pause. The orb
+  shows a pause/play glyph and its ring fills clockwise with progress.
+  Unheard notes breathe, like `VoiceOrb` in the daily list, and playing one
+  marks it heard (`markVoiceNotePlayed`).
+- **A now-playing bar** at the bottom: play/pause, list title + date, a
+  click-to-seek progress bar, the time, **Open list →** (the old click action)
+  and ✕. One note at a time; leaving the Mirror stops it.
+- **Hover a day's bar to see its selfie** at the top of the tooltip (the newest
+  check-in for that list from `app.checkins`). Days without one show the usual
+  tooltip.
+- The Mirror keeps its own `Audio` instead of reusing `VoiceOrb`'s playback,
+  since it draws on a canvas. Mirror and a list's orbs are never on screen
+  together, except in split view, where both could play at once.
+
 ## Decisions and tradeoffs
 
 - **SVG the size of the viewport, camera as a `<g>` transform.** A giant SVG
@@ -145,5 +166,7 @@ detach; texts including size).
 - How dragging and docking feel.
 - Shimmer performance with many highlights.
 - The resize grip and the Delete key.
+- Mirror: voice playback, the selfie GIF animating in the tooltip, and the
+  tooltip fitting when hovering a bar near the top.
 - Migrations `0035` and `0036` on the real DB. Quit the installed app first,
   then rebuild it with `pnpm tauri build`.

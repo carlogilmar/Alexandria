@@ -268,7 +268,9 @@ animation — no chart lib, no d3-force, CSP/offline-clean. Data comes
 from the backend `get_mirror` command (`app.mirror`); orb radius is a
 global `log(1+mass)` normalisation so types compare fairly. Bars are
 contiguous & centered; orbs beeswarm (notes + voice notes above, blueprints/boards below; Sprint 78 added `voice`).
-Clicking an orb navigates to its entity. The Garden (`GardenView` +
+Clicking an orb navigates to its entity, except a voice orb, which PLAYS in
+place (ring fills with progress, a bottom now-playing bar with seek + "Open
+list →"; Sprint 80); hovering a list bar shows that day's check-in selfie. The Garden (`GardenView` +
 `garden.ts`, d3-force) it replaced was deleted.
 
 ## Database
@@ -465,7 +467,10 @@ untouched). Right `AtlasPanel`: Reading (hovered title), Highlights colour, Colo
 or ＋). First open is empty + "Arrange for me" (a band + group per kind). Archived entities keep (hide) their
 cell. Optimistic store slice (`atlasTry` reloads on error). Migrations `0035_atlas` + `0036_atlas_text_size`;
 10 commands; 5 tests. (2) ⌘W GUARD: `onCloseRequested` → `CloseConfirm.svelte` (Enter/Esc keep the window,
-"Close window" → `destroy()`, capability `core:window:allow-destroy`). 99 cargo tests + svelte-check + build
+"Close window" → `destroy()`, capability `core:window:allow-destroy`). (3) MIRROR: a voice orb now PLAYS in place
+(click toggles; ring fills clockwise; unheard ones breathe; a bottom now-playing bar with seek, time, "Open list →"
+and ✕) instead of opening its list, and hovering a list bar shows that day's check-in SELFIE in the tooltip
+(MirrorView only, no backend). 99 cargo tests + svelte-check + build
 pass; pinch-zoom, drag feel, shimmer perf and the migrations need a live run. See documentation/SPRINT80.md.
 — earlier: Sprint 79 (Blueprint cards + slides in markdown · planner/sidebar polish · week badge.
 (1) `{{blueprint N}}` on its own line → a blueprint PREVIEW CARD (option A of a Design-canvas mockup):

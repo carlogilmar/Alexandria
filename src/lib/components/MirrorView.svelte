@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, onDestroy } from "svelte";
   import { app } from "$lib/stores/app.svelte";
   import { theme } from "$lib/stores/theme.svelte";
-  import type { MirrorKind, MirrorList, MirrorPoint } from "$lib/ipc";
+  import { checkinSrc, voiceNoteSrc, type MirrorKind, type MirrorList, type MirrorPoint } from "$lib/ipc";
 
   // Bar magnitude ramps (task-count low -> high). One is picked at RANDOM each
   // time the view opens, so the Mirror greets you with a different mood; a
@@ -288,7 +288,14 @@
     sub: string;
     dot: string;
     meta: string;
-  }>({ show: false, x: 0, y: 0, title: "", sub: "", dot: "", meta: "" });
+    img: string;
+  }>({ show: false, x: 0, y: 0, title: "", sub: "", dot: "", meta: "", img: "" });
+
+  // The day's selfie (camera check-in) for a list bar, newest first.
+  function selfieFor(listId: number): string {
+    const c = app.checkins.find((x) => x.listId === listId);
+    return c ? checkinSrc(c.path) : "";
+  }
 
   const MASSLABEL: Record<MirrorKind, (m: number) => string> = {
     note: (m) => `${m.toLocaleString()} chars`,
@@ -336,7 +343,11 @@
         title: a.ref.title || `(untitled ${meta.label.replace(/s$/, "").toLowerCase()})`,
         sub: `${meta.label.replace(/s$/, "")} · ${fmtDate(a.ref.createdAt)}`,
         dot: typeColor(a.kind),
-        meta: MASSLABEL[a.kind](a.ref.mass),
+        meta:
+          a.kind === "voice"
+            ? `${MASSLABEL.voice(a.ref.mass)} · ${playing?.id === a.ref.id && playing.on ? "click to pause" : "click to play"}`
+            : MASSLABEL[a.kind](a.ref.mass),
+        img: "",
       };
     } else {
       const l = hover.ref.ref;
@@ -349,6 +360,7 @@
         sub: `${l.done}/${l.tasks} tasks done`,
         dot: `rgb(${bc.join(",")})`,
         meta: `${Math.round((100 * l.done) / Math.max(1, l.tasks))}% complete`,
+        img: selfieFor(l.id),
       };
     }
   }
@@ -364,15 +376,67 @@
       case "note": app.selectNote(p.id); break;
       case "blueprint": app.openBlueprint(p.id); break;
       case "board": app.openFeedbackBoard(p.id); break;
-      case "voice": {
-        // Open the list the note was recorded on (if it still exists).
-        const listId = app.voiceNotes.find((v) => v.id === p.id)?.listId;
-        if (listId != null && app.lists.some((l) => l.id === listId)) app.select(listId);
-        else app.setFlash("That voice note's list no longer exists");
-        break;
-      }
+      case "voice": togglePlay(p); break;
     }
   }
+
+  // ---------- voice playback (in place) ----------
+  type Playing = { id: number; title: string; date: string; on: boolean; t: number; dur: number };
+  let playing = $state<Playing | null>(null);
+  let audio: HTMLAudioElement | null = null;
+
+  function togglePlay(p: MirrorPoint) {
+    if (playing?.id === p.id && audio) {
+      if (playing.on) audio.pause();
+      else void audio.play().catch(() => stopPlay());
+      playing = { ...playing, on: !playing.on };
+      return;
+    }
+    const v = app.voiceNotes.find((x) => x.id === p.id);
+    if (!v) {
+      app.setFlash("That voice note no longer exists");
+      return;
+    }
+    stopPlay();
+    const a = new Audio(voiceNoteSrc(v.path));
+    audio = a;
+    playing = { id: p.id, title: p.title, date: p.createdAt, on: true, t: 0, dur: v.durationMs / 1000 };
+    a.ontimeupdate = () => {
+      if (audio !== a || !playing) return;
+      const dur = Number.isFinite(a.duration) && a.duration > 0 ? a.duration : playing.dur;
+      playing = { ...playing, t: a.currentTime, dur };
+    };
+    a.onended = () => { if (audio === a) stopPlay(); };
+    a.onerror = () => {
+      if (audio !== a) return;
+      stopPlay();
+      app.setFlash("Couldn't play that voice note");
+    };
+    void a.play().catch(() => { if (audio === a) stopPlay(); });
+    void app.markVoiceNotePlayed(v.id);
+  }
+  function stopPlay() {
+    audio?.pause();
+    audio = null;
+    playing = null;
+  }
+  function seek(e: MouseEvent) {
+    if (!audio || !playing || !(playing.dur > 0)) return;
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    audio.currentTime = clamp01((e.clientX - r.left) / r.width) * playing.dur;
+  }
+  function openPlayingList() {
+    if (!playing) return;
+    const listId = app.voiceNotes.find((v) => v.id === playing!.id)?.listId;
+    if (listId != null && app.lists.some((l) => l.id === listId)) app.select(listId);
+    else app.setFlash("That voice note's list no longer exists");
+  }
+  const mmss = (sec: number) => {
+    const s = Math.max(0, Math.round(sec));
+    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+  };
+  const unheard = (id: number) => !app.voiceNotes.find((v) => v.id === id)?.playedAt;
+  onDestroy(stopPlay);
 
   // ---------- draw ----------
   function draw(nowT: number) {
@@ -447,12 +511,40 @@
       ctx.arc(a.x, y, r, 0, Math.PI * 2);
       ctx.stroke();
       if (a.kind === "voice") {
-        // A halo ring, echoing the voice orb in the daily list.
-        ctx.strokeStyle = hexA(col, isHover ? 0.85 : 0.5);
+        // A halo ring, echoing the voice orb in the daily list. Unheard notes
+        // breathe; the one playing fills its ring clockwise with progress.
+        const isPlaying = playing?.id === a.ref.id;
+        const breathe = !reduce && !isPlaying && unheard(a.ref.id) ? 0.5 + 0.5 * Math.sin(nowT / 520) : 0;
+        const haloR = r + 2.6 + breathe * 2.2;
+        ctx.strokeStyle = hexA(col, isPlaying ? 0.3 : (isHover ? 0.85 : 0.5) - breathe * 0.25);
         ctx.lineWidth = 1.2 / k;
         ctx.beginPath();
-        ctx.arc(a.x, y, r + 2.6, 0, Math.PI * 2);
+        ctx.arc(a.x, y, haloR, 0, Math.PI * 2);
         ctx.stroke();
+        if (isPlaying && playing) {
+          const frac = playing.dur > 0 ? clamp01(playing.t / playing.dur) : 0;
+          ctx.strokeStyle = hexA(col, 1);
+          ctx.lineWidth = 2.4 / k;
+          ctx.lineCap = "round";
+          ctx.beginPath();
+          ctx.arc(a.x, y, r + 3.4, -Math.PI / 2, -Math.PI / 2 + frac * Math.PI * 2);
+          ctx.stroke();
+          ctx.lineCap = "butt";
+          // play / pause glyph inside the orb
+          ctx.fillStyle = hexA("#ffffff", 0.92);
+          const s = Math.max(2, r * 0.42);
+          if (playing.on) {
+            ctx.fillRect(a.x - s * 0.75, y - s, s * 0.5, s * 2);
+            ctx.fillRect(a.x + s * 0.25, y - s, s * 0.5, s * 2);
+          } else {
+            ctx.beginPath();
+            ctx.moveTo(a.x - s * 0.6, y - s);
+            ctx.lineTo(a.x + s, y);
+            ctx.lineTo(a.x - s * 0.6, y + s);
+            ctx.closePath();
+            ctx.fill();
+          }
+        }
       }
     }
   }
@@ -579,7 +671,7 @@
       <p class="caption">
         Your daily work as terrain — one bar per list, height &amp; colour = tasks. Above float your
         <b>notes</b> and <b>voice notes</b>; below, the <b>blueprints &amp; boards</b>, sized by
-        weight. Click any orb to open it.
+        weight. Click an orb to open it, or a voice orb to listen. Hover a day to see its selfie.
       </p>
     </div>
 
@@ -606,14 +698,47 @@
       <button class="panel-show" title="Show panel" onclick={() => (panelOpen = true)}>Legend ⌄</button>
     {/if}
 
-    <div class="foot">scroll to zoom · drag to pan · click an orb to open it · ← older · newer →</div>
+    <div class="foot">scroll to zoom · drag to pan · click an orb to open it · click a voice orb to listen · ← older · newer →</div>
   </div>
 
   {#if tip.show}
-    <div class="tip" style="left:{tip.x}px; top:{tip.y - 8}px">
+    <div class="tip" class:has-img={!!tip.img} style="left:{tip.x}px; top:{tip.y - 8}px">
+      {#if tip.img}<img class="tshot" src={tip.img} alt="" />{/if}
       <div class="tt">{tip.title}</div>
       <div class="ts"><span class="tdot" style="background:{tip.dot}"></span>{tip.sub}</div>
       <div class="tm">{tip.meta}</div>
+    </div>
+  {/if}
+
+  {#if playing}
+    <div class="now" role="region" aria-label="Voice note player">
+      <button
+        class="now-btn"
+        aria-label={playing.on ? "Pause" : "Play"}
+        onclick={() => {
+          const p = app.mirror?.points.find((x) => x.kind === "voice" && x.id === playing!.id);
+          if (p) togglePlay(p);
+        }}
+      >
+        {#if playing.on}
+          <svg viewBox="0 0 16 16" width="14" height="14"><rect x="3" y="2" width="3.5" height="12" rx="1" fill="currentColor"/><rect x="9.5" y="2" width="3.5" height="12" rx="1" fill="currentColor"/></svg>
+        {:else}
+          <svg viewBox="0 0 16 16" width="14" height="14"><path d="M4 2.2v11.6a.6.6 0 0 0 .9.5l9.2-5.8a.6.6 0 0 0 0-1L4.9 1.7a.6.6 0 0 0-.9.5Z" fill="currentColor"/></svg>
+        {/if}
+      </button>
+      <div class="now-main">
+        <div class="now-top">
+          <span class="now-title">{playing.title || "Voice note"}</span>
+          <span class="now-date">{fmtDate(playing.date)}</span>
+        </div>
+        <!-- svelte-ignore a11y_click_events_have_key_events -->
+        <div class="now-track" role="presentation" onclick={seek}>
+          <div class="now-fill" style="width:{playing.dur > 0 ? Math.min(100, (100 * playing.t) / playing.dur) : 0}%; background:{typeColor('voice')}"></div>
+        </div>
+      </div>
+      <span class="now-time">{mmss(playing.t)} / {mmss(playing.dur)}</span>
+      <button class="now-link" onclick={openPlayingList} title="Open the list it was recorded on">Open list →</button>
+      <button class="now-x" aria-label="Stop" title="Stop" onclick={stopPlay}>✕</button>
     </div>
   {/if}
 </div>
@@ -694,5 +819,31 @@
   .tip .tt { font-size: 12.5px; font-weight: 600; line-height: 1.25; }
   .tip .ts { font-size: 11px; color: rgb(130 140 160); margin-top: 3px; display: flex; align-items: center; gap: 6px; }
   .tip .tdot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+  .tip.has-img { max-width: 220px; padding-top: 7px; }
+  .tshot { display: block; width: 196px; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 7px; margin-bottom: 7px; background: rgba(128, 140, 165, 0.15); }
+  .now {
+    position: absolute; left: 50%; bottom: 34px; transform: translateX(-50%); z-index: 11;
+    display: flex; align-items: center; gap: 12px; width: min(560px, calc(100% - 32px));
+    background: color-mix(in srgb, canvas 70%, transparent);
+    border: 1px solid rgba(128, 140, 165, 0.25); backdrop-filter: blur(10px);
+    border-radius: 14px; padding: 9px 12px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+  }
+  .now-btn {
+    flex: none; width: 34px; height: 34px; border-radius: 50%; border: none; cursor: pointer;
+    display: grid; place-items: center; color: #fff; background: var(--accent, #3b82f6);
+  }
+  .now-main { flex: 1; min-width: 0; }
+  .now-top { display: flex; align-items: baseline; gap: 8px; }
+  .now-title { font-size: 12.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .now-date { font-size: 11px; color: rgb(130 140 160); white-space: nowrap; }
+  .now-track { margin-top: 6px; height: 5px; border-radius: 3px; background: rgba(128, 140, 165, 0.22); cursor: pointer; overflow: hidden; }
+  .now-fill { height: 100%; border-radius: 3px; }
+  .now-time { flex: none; font: 500 11px/1 ui-monospace, Menlo, monospace; color: rgb(130 140 160); font-variant-numeric: tabular-nums; }
+  .now-link, .now-x {
+    flex: none; font: 600 11.5px/1 ui-sans-serif, system-ui, sans-serif; color: inherit; background: transparent;
+    border: 1px solid rgba(128, 140, 165, 0.25); border-radius: 8px; padding: 6px 9px; cursor: pointer;
+  }
+  .now-x { padding: 6px 8px; }
+  .now-link:hover, .now-x:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
   .tip .tm { font: 500 11px/1 ui-monospace, Menlo, monospace; margin-top: 6px; color: rgb(130 140 160); font-variant-numeric: tabular-nums; }
 </style>
