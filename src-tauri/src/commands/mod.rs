@@ -1,3 +1,4 @@
+pub mod atlas;
 pub mod blueprints;
 pub mod checkins;
 pub mod export;

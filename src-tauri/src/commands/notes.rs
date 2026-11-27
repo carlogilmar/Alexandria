@@ -86,6 +86,7 @@ pub(crate) async fn delete(pool: &SqlitePool, id: i64) -> AppResult<()> {
     if res.rows_affected() == 0 {
         return Err(AppError::NotFound(format!("note {id}")));
     }
+    crate::commands::atlas::forget_entity(pool, "note", id).await?;
     Ok(())
 }
 

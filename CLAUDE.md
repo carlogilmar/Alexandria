@@ -67,6 +67,9 @@ src/
       LibraryView.svelte             # "Library" — counting chips + latest ten
                                      #   (Sprint 47; simplified Sprint 78)
       MirrorView.svelte              # "The Mirror" — canvas data-portrait (Sprint 46)
+      AtlasView / AtlasPanel.svelte  # "The Atlas" — hexagon map of notes/blueprints/
+                                     #   boards + right panel (Sprint 80)
+      CloseConfirm.svelte            # ⌘W / window-close confirmation (Sprint 80)
       MapTextNode / MapCommentNode / MapTitleNode  # decorative canvas nodes,
                                      #   now used ONLY by Blueprints (the
                                      #   Alexandria map was removed, Sprint 40)
@@ -82,6 +85,7 @@ src/
     stores/
       app.svelte.ts                  # SINGLE AppStore class — view + data + actions
       theme.svelte.ts                # light/dark/system
+    atlas/hexgrid.ts                 # Atlas honeycomb geometry (pure, no DOM)
     ipc.ts                           # all types + Tauri `invoke` wrappers
                                      # (garden.ts removed in Sprint 46)
   routes/
@@ -93,7 +97,7 @@ src-tauri/
   src/
     commands/
       lists.rs todos.rs tags.rs notes.rs articles.rs pins.rs
-      map.rs feedback.rs search.rs export.rs images.rs blueprints.rs mod.rs
+      feedback.rs search.rs export.rs images.rs blueprints.rs atlas.rs mod.rs
     db/
       mod.rs                         # pool setup + sqlx::migrate!()
       models.rs                      # ALL serde structs (serde camelCase)
@@ -125,7 +129,7 @@ sidebar button.
 
 Current view values: `home · list · note · index ·
 mirror · feedback · feedback-board · activity · dashboard · planner · hub ·
-blueprints · blueprint · passwords`.
+blueprints · blueprint · passwords · atlas`.
 
 UI labels diverge from internal names where renames happened — the
 internal name stays to avoid touching every callsite. The primary
@@ -271,7 +275,7 @@ Clicking an orb navigates to its entity. The Garden (`GardenView` +
 
 ### Migrations
 
-Files in `src-tauri/migrations/0001_…sql` … `0034_…sql`, monotonically
+Files in `src-tauri/migrations/0001_…sql` … `0036_…sql`, monotonically
 numbered, applied at startup. To add one:
 
 1. Create `00NN_<short_name>.sql`.
@@ -364,6 +368,16 @@ numbered, applied at startup. To add one:
 - `storyboards` + `storyboard_pages` + `storyboard_nodes` + `storyboard_edges`:
   REMOVED in Sprint 78 (migration `0034` drops all four). Powered markdown covers
   small diagrams now. `$lib/storyIcons.ts` survives — it backs `:name:` icons.
+- `atlas_cells` + `atlas_groups` + `atlas_texts` + `atlas_meta`: **The Atlas**
+  (Sprint 80, migrations `0035` + `0036`). `atlas_cells(kind note|blueprint|board,
+  entity_id, col, row, group_id →atlas_groups ON DELETE SET NULL, highlighted)`,
+  PK `(kind, entity_id)` + UNIQUE `(col, row)`. No FK to the entity (three
+  tables): `get_atlas` prunes orphans and the note/blueprint/board delete paths
+  call `atlas::forget_entity`. Unplaced entities are NOT stored. `save_atlas_cells`
+  batch-upserts in one tx, parking moved rows at temporary rows first so swaps and
+  cluster moves never trip the unique index. `atlas_texts(kind h1|h2|note, x, y,
+  text, size)` are free-positioned headers/notes (`size` NULL = default);
+  `atlas_meta` (single row) = highlight colour + active group. `commands/atlas.rs`.
 - `checkins`: the **camera check-ins** gallery (Sprint 42, migration `0023`).
   `checkins(id, list_id →lists ON DELETE SET NULL, path, created_at)` — one
   webcam GIF per today's-list creation (opt-in). `path` is the GIF's file in
@@ -435,7 +449,25 @@ numbered, applied at startup. To add one:
 4. Don't launch the app. The author runs `pnpm tauri dev` and checks
    that migrations apply and that the change works (see "When developing").
 
-Last updated: end of Sprint 79 (Blueprint cards + slides in markdown · planner/sidebar polish · week badge.
+Last updated: end of Sprint 80 (THE ATLAS + a ⌘W guard. (1) ATLAS (view `atlas`, an Atlas pill in TopNav
+PRIMARY + palette, no ⌘-digit): a hexagon INFOGRAPHIC map of notes, blueprints and boards (tasks/lists excluded
+as ephemeral), chosen after 4 mockup rounds + an HTML prototype ("The Pattern of My Life" look). One map,
+infinite vertical scroll + zoom (⌘/ctrl+wheel zoom, plain wheel pans; log-eased `flyTo`; camera persisted to
+localStorage `atlasCam`). Geometry in `$lib/atlas/hexgrid.ts` (pointy-top odd-r, R=34, cube rounding, dock slots,
+MAGNET snap within 1.35 cells when a hex would float alone, Shift-drag moves the whole CLUSTER via a cube shift,
+wavy `bandCells`). Rendering: a viewport-sized SVG with the camera as a `<g>` transform (a giant scaled SVG made
+WebKit composite a huge layer) + an HTML text layer. Pointer events only (no HTML5 DnD); capture starts only once
+a drag goes live so clicks/dblclicks survive. Colour GROUPS (rename, palette, active group, hover spotlight),
+h1/h2 HEADERS + short NOTES (Archivo, bundled `static/fonts/archivo-latin.woff2`), RESIZABLE from a bottom-right
+grip (`atlas_texts.size`, migration `0036`), a single-colour SHIMMER on highlighted hexes, a Tour (one stop per
+header), entrance/dock animations (reduced-motion safe), Delete/Backspace takes a hex off the map (entity
+untouched). Right `AtlasPanel`: Reading (hovered title), Highlights colour, Colour groups, To place (filter, drag
+or ＋). First open is empty + "Arrange for me" (a band + group per kind). Archived entities keep (hide) their
+cell. Optimistic store slice (`atlasTry` reloads on error). Migrations `0035_atlas` + `0036_atlas_text_size`;
+10 commands; 5 tests. (2) ⌘W GUARD: `onCloseRequested` → `CloseConfirm.svelte` (Enter/Esc keep the window,
+"Close window" → `destroy()`, capability `core:window:allow-destroy`). 99 cargo tests + svelte-check + build
+pass; pinch-zoom, drag feel, shimmer perf and the migrations need a live run. See documentation/SPRINT80.md.
+— earlier: Sprint 79 (Blueprint cards + slides in markdown · planner/sidebar polish · week badge.
 (1) `{{blueprint N}}` on its own line → a blueprint PREVIEW CARD (option A of a Design-canvas mockup):
 `addBoardEmbeds` now also matches `blueprint` and emits a `.md-bpref` placeholder; `hydrateBlueprintRefs`
 (MarkdownEditor hydrate effect + MutationObserver, guarded by `data-rendered`) calls `get_blueprint` and fills a

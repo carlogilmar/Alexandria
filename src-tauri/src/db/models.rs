@@ -434,3 +434,51 @@ pub struct FeedbackCardComment {
     pub created_at: String,
 }
 
+
+// The Atlas (Sprint 80): a hexagon map of notes, blueprints and boards.
+#[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct AtlasCell {
+    pub kind: String,
+    pub entity_id: i64,
+    pub col: i64,
+    pub row: i64,
+    pub group_id: Option<i64>,
+    pub highlighted: bool,
+}
+
+#[derive(Debug, Clone, Serialize, FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct AtlasGroup {
+    pub id: i64,
+    pub name: String,
+    pub color: String,
+    pub position: i64,
+}
+
+#[derive(Debug, Clone, Serialize, FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct AtlasText {
+    pub id: i64,
+    pub kind: String,
+    pub x: f64,
+    pub y: f64,
+    pub text: String,
+    pub size: Option<f64>,
+}
+
+#[derive(Debug, Clone, Serialize, FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct AtlasMeta {
+    pub hl_color: String,
+    pub active_group_id: Option<i64>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AtlasData {
+    pub cells: Vec<AtlasCell>,
+    pub groups: Vec<AtlasGroup>,
+    pub texts: Vec<AtlasText>,
+    pub meta: AtlasMeta,
+}

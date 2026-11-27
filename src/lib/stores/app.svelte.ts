@@ -145,6 +145,21 @@ import {
   type HubPage,
   type HubMeta,
   type TodoHit,
+  getAtlas,
+  saveAtlasCells,
+  removeAtlasCell,
+  createAtlasGroup,
+  updateAtlasGroup,
+  deleteAtlasGroup,
+  createAtlasText,
+  updateAtlasText,
+  deleteAtlasText,
+  setAtlasMeta,
+  type AtlasData,
+  type AtlasCell,
+  type AtlasKind,
+  type AtlasText,
+  type AtlasTextKind,
 } from "$lib/ipc";
 
 export function todayIso(): string {
@@ -197,6 +212,7 @@ type NavLoc =
         | "dashboard"
         | "planner"
         | "hub"
+        | "atlas"
         | "blueprints"
         | "passwords";
     };
@@ -214,6 +230,7 @@ class AppStore {
     | "dashboard"
     | "planner"
     | "hub"
+    | "atlas"
     | "blueprints"
     | "blueprint"
     | "passwords"
@@ -441,6 +458,7 @@ class AppStore {
       case "dashboard":
       case "planner":
       case "hub":
+      case "atlas":
       case "blueprints":
       case "passwords":
         return { view: this.view };
@@ -513,6 +531,9 @@ class AppStore {
           break;
         case "hub":
           await this.openHub();
+          break;
+        case "atlas":
+          await this.openAtlas();
           break;
         case "blueprints":
           await this.openBlueprints();
@@ -888,6 +909,117 @@ class AppStore {
 
   async saveHubMeta(title: string, subtitle: string) {
     this.hubMeta = await updateHubMeta(title, subtitle);
+  }
+
+  // ---- The Atlas (Sprint 80) — a hexagon map of notes, blueprints and boards.
+  // Geometry lives in $lib/atlas/hexgrid.ts; mutations are optimistic and
+  // reload from the DB if a save fails. ----
+  atlas = $state<AtlasData | null>(null);
+
+  async openAtlas() {
+    this.recordNav();
+    this.view = "atlas";
+    this.selected = null;
+    this.todos = [];
+    this.selectedTodoId = null;
+    this.selectedTodoTags = [];
+    this.selectedNote = null;
+    await this.loadAtlas();
+  }
+
+  async loadAtlas() {
+    try {
+      this.atlas = await getAtlas();
+    } catch (e) {
+      this.error = String(e);
+    }
+  }
+
+  private async atlasTry(fn: () => Promise<unknown>) {
+    try {
+      await fn();
+    } catch (e) {
+      this.setFlash(`Couldn't save the Atlas: ${e}`, 3500);
+      await this.loadAtlas();
+    }
+  }
+
+  /** Upsert cells in one batch: place, move, swap, cluster move, group, highlight. */
+  async atlasSaveCells(cells: AtlasCell[]) {
+    if (!this.atlas || cells.length === 0) return;
+    const key = (c: AtlasCell) => `${c.kind}:${c.entityId}`;
+    const incoming = new Set(cells.map(key));
+    this.atlas.cells = [...this.atlas.cells.filter((c) => !incoming.has(key(c))), ...cells];
+    await this.atlasTry(() => saveAtlasCells(cells));
+  }
+
+  async atlasRemoveCell(kind: AtlasKind, entityId: number) {
+    if (!this.atlas) return;
+    this.atlas.cells = this.atlas.cells.filter((c) => !(c.kind === kind && c.entityId === entityId));
+    await this.atlasTry(() => removeAtlasCell(kind, entityId));
+  }
+
+  async atlasCreateGroup(name: string, color: string) {
+    if (!this.atlas) return null;
+    try {
+      const g = await createAtlasGroup(name, color);
+      this.atlas.groups = [...this.atlas.groups, g];
+      return g;
+    } catch (e) {
+      this.setFlash(`Couldn't add the group: ${e}`, 3500);
+      return null;
+    }
+  }
+
+  async atlasUpdateGroup(id: number, name: string, color: string) {
+    if (!this.atlas) return;
+    this.atlas.groups = this.atlas.groups.map((g) => (g.id === id ? { ...g, name, color } : g));
+    await this.atlasTry(() => updateAtlasGroup(id, name, color));
+  }
+
+  async atlasDeleteGroup(id: number) {
+    if (!this.atlas) return;
+    this.atlas.groups = this.atlas.groups.filter((g) => g.id !== id);
+    this.atlas.cells = this.atlas.cells.map((c) => (c.groupId === id ? { ...c, groupId: null } : c));
+    if (this.atlas.meta.activeGroupId === id) this.atlas.meta.activeGroupId = null;
+    await this.atlasTry(() => deleteAtlasGroup(id));
+  }
+
+  async atlasCreateText(kind: AtlasTextKind, x: number, y: number, text: string) {
+    if (!this.atlas) return null;
+    try {
+      const t = await createAtlasText(kind, x, y, text);
+      this.atlas.texts = [...this.atlas.texts, t];
+      return t;
+    } catch (e) {
+      this.setFlash(`Couldn't add the text: ${e}`, 3500);
+      return null;
+    }
+  }
+
+  async atlasUpdateText(t: AtlasText) {
+    if (!this.atlas) return;
+    this.atlas.texts = this.atlas.texts.map((x) => (x.id === t.id ? t : x));
+    await this.atlasTry(() => updateAtlasText(t));
+  }
+
+  async atlasDeleteText(id: number) {
+    if (!this.atlas) return;
+    this.atlas.texts = this.atlas.texts.filter((t) => t.id !== id);
+    await this.atlasTry(() => deleteAtlasText(id));
+  }
+
+  async atlasSetMeta(hlColor: string, activeGroupId: number | null) {
+    if (!this.atlas) return;
+    this.atlas.meta = { hlColor, activeGroupId };
+    await this.atlasTry(() => setAtlasMeta(hlColor, activeGroupId));
+  }
+
+  /** Open a hexagon's entity; back returns to the Atlas. */
+  async openAtlasItem(kind: AtlasKind, id: number) {
+    if (kind === "note") await this.selectNote(id);
+    else if (kind === "blueprint") await this.openBlueprint(id);
+    else await this.openFeedbackBoard(id);
   }
 
   // ---- The Mirror ----

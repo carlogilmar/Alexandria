@@ -11,6 +11,7 @@
   import NoteView from "$lib/components/NoteView.svelte";
   import LibraryView from "$lib/components/LibraryView.svelte";
   import MirrorView from "$lib/components/MirrorView.svelte";
+  import AtlasView from "$lib/components/AtlasView.svelte";
   import FeedbackBoardView from "$lib/components/FeedbackBoardView.svelte";
   import ActivityView from "$lib/components/ActivityView.svelte";
   import DashboardView from "$lib/components/DashboardView.svelte";
@@ -79,6 +80,7 @@
     dashboard: "Dashboard",
     planner: "Planner",
     hub: "The Hub",
+    atlas: "The Atlas",
     blueprints: "Library",
     blueprint: "Blueprints",
     passwords: "Passwords",
@@ -300,6 +302,8 @@
       <LibraryView initialKind="all" />
     {:else if app.view === "mirror"}
       <MirrorView />
+    {:else if app.view === "atlas"}
+      <AtlasView />
     {:else if app.view === "feedback"}
       <LibraryView initialKind="board" />
     {:else if app.view === "feedback-board"}

@@ -96,6 +96,7 @@ pub(crate) async fn delete(pool: &SqlitePool, id: i64) -> AppResult<()> {
     if res.rows_affected() == 0 {
         return Err(AppError::NotFound(format!("blueprint {id}")));
     }
+    crate::commands::atlas::forget_entity(pool, "blueprint", id).await?;
     Ok(())
 }
 

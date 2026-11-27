@@ -121,6 +121,7 @@ pub(crate) async fn delete_board(pool: &SqlitePool, id: i64) -> AppResult<()> {
     if res.rows_affected() == 0 {
         return Err(AppError::NotFound(format!("feedback board {id}")));
     }
+    crate::commands::atlas::forget_entity(pool, "board", id).await?;
     Ok(())
 }
 

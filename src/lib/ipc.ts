@@ -644,3 +644,37 @@ export const deleteVoiceNote = (id: number) =>
   invoke<void>("delete_voice_note", { id });
 export const markVoiceNotePlayed = (id: number) =>
   invoke<VoiceNote>("mark_voice_note_played", { id });
+
+// The Atlas (Sprint 80) — a hexagon map of notes, blueprints and boards.
+export type AtlasKind = "note" | "blueprint" | "board";
+export type AtlasCell = {
+  kind: AtlasKind;
+  entityId: number;
+  col: number;
+  row: number;
+  groupId: number | null;
+  highlighted: boolean;
+};
+export type AtlasGroup = { id: number; name: string; color: string; position: number };
+export type AtlasTextKind = "h1" | "h2" | "note";
+/** `size` = font size in world px; null = the default for the kind. */
+export type AtlasText = { id: number; kind: AtlasTextKind; x: number; y: number; text: string; size: number | null };
+export type AtlasMeta = { hlColor: string; activeGroupId: number | null };
+export type AtlasData = { cells: AtlasCell[]; groups: AtlasGroup[]; texts: AtlasText[]; meta: AtlasMeta };
+
+export const getAtlas = () => invoke<AtlasData>("get_atlas");
+export const saveAtlasCells = (cells: AtlasCell[]) => invoke<void>("save_atlas_cells", { cells });
+export const removeAtlasCell = (kind: AtlasKind, entityId: number) =>
+  invoke<void>("remove_atlas_cell", { kind, entityId });
+export const createAtlasGroup = (name: string, color: string) =>
+  invoke<AtlasGroup>("create_atlas_group", { name, color });
+export const updateAtlasGroup = (id: number, name: string, color: string) =>
+  invoke<AtlasGroup>("update_atlas_group", { id, name, color });
+export const deleteAtlasGroup = (id: number) => invoke<void>("delete_atlas_group", { id });
+export const createAtlasText = (kind: AtlasTextKind, x: number, y: number, text: string) =>
+  invoke<AtlasText>("create_atlas_text", { kind, x, y, text });
+export const updateAtlasText = (t: AtlasText) =>
+  invoke<AtlasText>("update_atlas_text", { id: t.id, kind: t.kind, x: t.x, y: t.y, text: t.text, size: t.size });
+export const deleteAtlasText = (id: number) => invoke<void>("delete_atlas_text", { id });
+export const setAtlasMeta = (hlColor: string, activeGroupId: number | null) =>
+  invoke<AtlasMeta>("set_atlas_meta", { hlColor, activeGroupId });

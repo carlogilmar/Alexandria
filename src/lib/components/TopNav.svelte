@@ -41,6 +41,15 @@
       // views, so its hub icon lights up for all of them.
       active: (v) => v === "index" || v === "blueprints" || v === "feedback",
     },
+    {
+      key: "atlas",
+      title: "The Atlas",
+      sc: "",
+      hue: 260,
+      d: "M6.30 2.80 9.59 4.70 9.59 8.50 6.30 10.40 3.01 8.50 3.01 4.70zM13.70 2.80 16.99 4.70 16.99 8.50 13.70 10.40 10.41 8.50 10.41 4.70zM10.00 9.20 13.29 11.10 13.29 14.90 10.00 16.80 6.71 14.90 6.71 11.10z",
+      go: () => app.openAtlas(),
+      active: (v) => v === "atlas",
+    },
   ];
 
   const NAV: NavItem[] = [

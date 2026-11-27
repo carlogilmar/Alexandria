@@ -38,6 +38,7 @@
     { key: "go-dashboard", group: "Go to", label: "Dashboard", sub: "Task performance over a period", hint: "⌘9", run: () => app.openDashboard() },
     { key: "go-planner", group: "Go to", label: "Week planner", sub: "Plan tasks across the week (Mon–Fri) + backlog", hint: "⌘0", run: () => app.openPlanner() },
     { key: "go-hub", group: "Go to", label: "The Hub", sub: "Your editable knowledge index (hero + tabs)", run: () => app.openHub() },
+    { key: "go-atlas", group: "Go to", label: "The Atlas", sub: "A hexagon map of your notes, blueprints and boards", run: () => app.openAtlas() },
     { key: "go-blueprints", group: "Go to", label: "Blueprints", sub: "Design canvases for planning software", run: () => app.openBlueprints() },
     { key: "go-passwords", group: "Go to", label: "Passwords", sub: "Encrypted on-device site passwords", hint: "⌘5", run: () => app.openPasswords() },
   ];
