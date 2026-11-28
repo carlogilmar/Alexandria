@@ -107,9 +107,9 @@
       <div class="rd">
         <span class="tile" style="background:{p.reading.color}">{@render kindIcon(p.reading.item.kind, 22, "#fff")}</span>
         <div class="txt">
-          <span class="ttl">{p.reading.item.title}</span>
-          <span class="meta">{KIND_LABEL[p.reading.item.kind]} · {p.reading.item.meta}</span>
-          <span class="meta">
+          <span class="ttl" title={p.reading.item.title}>{p.reading.item.title}</span>
+          <span class="meta one">{KIND_LABEL[p.reading.item.kind]} · {p.reading.item.meta}</span>
+          <span class="meta one">
             {#if p.reading.groupName !== null}
               {p.reading.groupName} · {p.reading.neighbours} {p.reading.neighbours === 1 ? "neighbour" : "neighbours"}{p.reading.highlighted ? " · highlighted" : ""}
             {:else}
@@ -252,11 +252,17 @@
   h2 { margin: 0; font-size: 11.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.7; display: flex; gap: 8px; align-items: baseline; }
   h2 small { font-weight: 600; letter-spacing: 0; text-transform: none; font-size: 12px; }
   .hint { margin: 0; font-size: 12.5px; line-height: 1.45; opacity: 0.7; }
-  .reading { position: sticky; top: 0; z-index: 2; background: inherit; min-height: 130px; box-sizing: border-box; }
+  /* fixed height: hovering from a short title to a long one never makes the
+     panel jump or cover the sections below */
+  .reading { position: sticky; top: 0; z-index: 2; background: inherit; height: 172px; flex-shrink: 0; box-sizing: border-box; overflow: hidden; }
   .rd { display: flex; gap: 12px; align-items: flex-start; }
   .tile { width: 44px; height: 50px; flex-shrink: 0; display: grid; place-items: center; clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); }
-  .txt { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-  .ttl { font-family: "Archivo", "Helvetica Neue", Arial, sans-serif; font-weight: 700; font-size: 18px; line-height: 1.2; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+  .txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+  .ttl {
+    font-family: "Archivo", "Helvetica Neue", Arial, sans-serif; font-weight: 700; font-size: 17px; line-height: 1.22; letter-spacing: -0.01em;
+    overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden;
+  }
+  .meta.one { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .meta { font-size: 12.5px; opacity: 0.7; }
   .kinds { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12.5px; opacity: 0.75; }
   .kinds span { display: inline-flex; align-items: center; gap: 6px; }

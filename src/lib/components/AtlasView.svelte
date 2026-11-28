@@ -157,10 +157,6 @@
     const s = Math.max(MINS, Math.min(1.6, (vw - 70 - pad) / Math.max(1, b.x1 - b.x0)));
     return { s, x: pad - b.x0 * s, y: pad - b.y0 * s };
   }
-  function camFor(x0: number, y0: number, x1: number, y1: number, maxS = 1.8) {
-    const s = Math.max(MINS, Math.min(maxS, (vw - 90) / Math.max(1, x1 - x0), (vh - 110) / Math.max(1, y1 - y0)));
-    return { s, x: vw / 2 - ((x0 + x1) / 2) * s, y: (vh - 40) / 2 - ((y0 + y1) / 2) * s };
-  }
 
   // vertical position marker
   const vbar = $derived.by(() => {
@@ -183,9 +179,16 @@
   let selectedKey = $state<string | null>(null);
   let selectedText = $state<number | null>(null);
   let editingText = $state<number | null>(null);
+  // Multiple selection (Shift + click, Shift + drag box, ⌘A). Keys are hexagon
+  // keys ("note:3") and texts ("t:5"). Used only when 2+ items are selected;
+  // a single item still lives in selectedKey / selectedText (popover, grip).
+  let multi = $state<Set<string>>(new Set());
+  // Shift held → a pointing-finger cursor everywhere on the map (select mode)
+  let shiftDown = $state(false);
+  function onShift(e: KeyboardEvent) { shiftDown = e.shiftKey; }
   let hoverKey = $state<string | null>(null);
   let hoverGroup = $state<number | null>(null);
-  let panelOpen = $state(true);
+  let panelOpen = $state(false); // starts collapsed each visit; the floating card shows the name
   let landedKey = $state<string | null>(null);
   let intro = $state(false);
 
@@ -206,47 +209,79 @@
     };
   });
 
-  // ---------- focus (dim the rest): tour + group spotlight ----------
-  let tour = $state<{ steps: { label: string; y0: number; y1: number }[]; i: number } | null>(null);
-  let tourLit = $state<Set<string> | null>(null);
+  function selection(): Set<string> {
+    if (multi.size) return multi;
+    if (selectedKey) return new Set([selectedKey]);
+    if (selectedText !== null) return new Set([`t:${selectedText}`]);
+    return new Set();
+  }
+  function setSelection(set: Set<string>) {
+    if (set.size >= 2) {
+      selectedKey = null; selectedText = null; multi = set;
+      return;
+    }
+    multi = new Set();
+    const only = [...set][0];
+    selectedKey = only && !only.startsWith("t:") ? only : null;
+    selectedText = only?.startsWith("t:") ? Number(only.slice(2)) : null;
+  }
+  function toggleSel(k: string) {
+    const set = new Set(selection());
+    if (set.has(k)) set.delete(k); else set.add(k);
+    setSelection(set);
+  }
+  // any single selection made elsewhere (click, place, fly-to) ends a multi one
+  $effect(() => {
+    if ((selectedKey !== null || selectedText !== null) && multi.size) multi = new Set();
+  });
+  const multiHexes = $derived([...multi].filter((k) => !k.startsWith("t:") && cellByKey.has(k)));
+
+  // ---------- find on map + group spotlight (dim the rest) ----------
+  let findQ = $state("");
+  let findI = $state(0);
+  let findEl = $state<HTMLInputElement>();
+  type Match = { key: string; x: number; y: number; label: string };
+  const matches = $derived.by<Match[]>(() => {
+    const q = findQ.trim().toLowerCase();
+    if (!q) return [];
+    const out: Match[] = [];
+    for (const p of placed) {
+      if (!p.item.title.toLowerCase().includes(q)) continue;
+      const c = center(p.cell.col, p.cell.row);
+      out.push({ key: p.item.key, x: c.x, y: c.y, label: p.item.title });
+    }
+    for (const t of atlas?.texts ?? []) {
+      if (t.text.toLowerCase().includes(q)) out.push({ key: `t:${t.id}`, x: t.x, y: t.y, label: t.text });
+    }
+    // reading order: top to bottom, then left to right
+    return out.sort((a, b) => a.y - b.y || a.x - b.x);
+  });
   const lit = $derived.by<Set<string> | null>(() => {
-    if (tourLit) return tourLit;
+    if (matches.length) return new Set(matches.map((m) => m.key));
     if (hoverGroup !== null) return new Set(placed.filter((p) => p.cell.groupId === hoverGroup).map((p) => p.item.key));
     return null;
   });
-
-  function tourSteps() {
-    const heads = (atlas?.texts ?? []).filter((t) => t.kind !== "note").sort((a, b) => a.y - b.y);
-    const b = bounds() ?? { x0: 0, y0: 0, x1: 600, y1: 400 };
-    if (!heads.length) return [{ label: "Your map", y0: b.y0, y1: b.y1 }];
-    return heads.map((h, i) => ({
-      label: h.text.split("\n")[0],
-      y0: h.y - 30,
-      y1: i + 1 < heads.length ? heads[i + 1].y - 16 : b.y1 + 20,
-    }));
+  const foundKey = $derived(matches.length ? matches[Math.min(findI, matches.length - 1)].key : null);
+  function goToMatch(i: number) {
+    if (!matches.length) return;
+    findI = (i + matches.length) % matches.length;
+    const m = matches[findI];
+    const s = Math.max(cam.s, 1.4);
+    // hexagons: the name shows in Reading / the floating card
+    hoverKey = m.key.startsWith("t:") ? null : m.key;
+    flyTo({ s, x: vw / 2 - m.x * s, y: vh / 2 - m.y * s }, 650);
   }
-  let panelBeforeTour = true;
-  function showStep(i: number) {
-    if (!tour) return;
-    const st = tour.steps[(tour.i = Math.max(0, Math.min(tour.steps.length - 1, i)))];
-    const set = new Set<string>();
-    for (const p of placed) { const c = center(p.cell.col, p.cell.row); if (c.y >= st.y0 && c.y <= st.y1) set.add(p.item.key); }
-    for (const t of atlas?.texts ?? []) if (t.y >= st.y0 - 10 && t.y <= st.y1) set.add(`t:${t.id}`);
-    tourLit = set;
-    const b = bounds() ?? { x0: 0, y0: 0, x1: 600, y1: 400 };
-    flyTo(camFor(b.x0 - 10, st.y0, b.x1 + 10, st.y1, 1.7), 1000);
-  }
-  function startTour() {
-    selectedKey = null; selectedText = null;
-    panelBeforeTour = panelOpen; panelOpen = false;
-    tour = { steps: tourSteps(), i: 0 };
-    // wait for the panel to collapse so the framing uses the wider canvas
-    requestAnimationFrame(() => showStep(0));
-  }
-  function endTour() {
-    if (!tour) return;
-    tour = null; tourLit = null; panelOpen = panelBeforeTour;
-    requestAnimationFrame(() => flyTo(fitCam(), 700));
+  // fly to the first match once typing pauses
+  $effect(() => {
+    const n = matches.length;
+    void findQ;
+    if (!n) return;
+    const tm = setTimeout(() => goToMatch(0), 280);
+    return () => clearTimeout(tm);
+  });
+  function onFindKey(e: KeyboardEvent) {
+    if (e.key === "Enter") { e.preventDefault(); goToMatch(findI + (e.shiftKey ? -1 : 1)); }
+    if (e.key === "Escape") { e.preventDefault(); findQ = ""; hoverKey = null; findEl?.blur(); }
   }
 
   // ---------- drag state ----------
@@ -254,13 +289,17 @@
     | { kind: "pan"; sx: number; sy: number; cx: number; cy: number; live: boolean }
     | { kind: "text"; id: number; sx: number; sy: number; ox: number; oy: number; live: boolean }
     | { kind: "hex"; key: string; members: string[]; sx: number; sy: number; live: boolean; target: Cell | { cells: Cell[]; ok: boolean } | null }
-    | { kind: "tray"; key: string; sx: number; sy: number; live: boolean; target: Cell | null };
+    | { kind: "tray"; key: string; sx: number; sy: number; live: boolean; target: Cell | null }
+    | { kind: "group"; hit: string; shift: boolean; sx: number; sy: number; live: boolean; hexes: string[]; texts: number[]; anchor: string | null; target: { cells: Cell[]; ok: boolean } | null }
+    | { kind: "box"; sx: number; sy: number; live: boolean };
   let drag: Drag | null = null;
   let movingKeys = $state<Set<string>>(new Set());
   let docks = $state<Cell[]>([]);
   let preview = $state<{ cells: Cell[]; ok: boolean } | null>(null);
   let ghost = $state<{ x: number; y: number; color: string; label: string } | null>(null);
   let textDrag = $state<{ id: number; x: number; y: number } | null>(null);
+  let groupShift = $state<{ ids: Set<number>; dx: number; dy: number } | null>(null);
+  let boxRect = $state<{ x: number; y: number; w: number; h: number } | null>(null);
   let dropOnPanel = $state(false);
   const pointers = new Map<number, { x: number; y: number }>();
   let pinch: { d: number; s: number } | null = null;
@@ -300,7 +339,7 @@
     const target = occ.has(cellKey(cell.c, cell.r)) ? freeNear(cell, occ) : cell;
     const groupId = groupForCell(target, key);
     await app.atlasSaveCells([{ kind: item.kind, entityId: item.id, col: target.c, row: target.r, groupId, highlighted: false }]);
-    selectedKey = key; land(key);
+    land(key); // no popover: placing should leave you free to keep arranging
     const g = groupId !== null ? groupById.get(groupId) : undefined;
     app.setFlash(g ? `Placed in ${g.name}` : "Placed on the map", 1600);
   }
@@ -324,12 +363,64 @@
       batch.push({ ...oc, col: cell.col, row: cell.row }); // swap
     }
     await app.atlasSaveCells(batch);
-    selectedKey = key; land(key);
+    land(key);
   }
   async function moveCluster(members: string[], cells: Cell[], anchor: string) {
     const batch = members.map((k, i) => ({ ...cellByKey.get(k)!, col: cells[i].c, row: cells[i].r }));
     await app.atlasSaveCells(batch);
-    selectedKey = anchor; land(anchor);
+    land(anchor);
+  }
+  async function moveGroup(
+    hexes: string[],
+    texts: number[],
+    target: { cells: Cell[]; ok: boolean } | null,
+    gs: { dx: number; dy: number } | null,
+  ) {
+    if (hexes.length && target && !target.ok) { app.setFlash("Something is in the way", 1600); return; }
+    if (!gs || (gs.dx === 0 && gs.dy === 0)) return;
+    if (hexes.length && target) {
+      await app.atlasSaveCells(hexes.map((k, i) => ({ ...cellByKey.get(k)!, col: target.cells[i].c, row: target.cells[i].r })));
+    }
+    for (const id of texts) {
+      const t = atlas?.texts.find((x) => x.id === id);
+      if (t) await app.atlasUpdateText({ ...t, x: t.x + gs.dx, y: t.y + gs.dy });
+    }
+  }
+  function selectInBox(b: { x: number; y: number; w: number; h: number }) {
+    const set = new Set(selection()); // Shift adds to what's already selected
+    for (const p of placed) {
+      const c = center(p.cell.col, p.cell.row);
+      const sx = c.x * cam.s + cam.x, sy = c.y * cam.s + cam.y;
+      if (sx >= b.x && sx <= b.x + b.w && sy >= b.y && sy <= b.y + b.h) set.add(p.item.key);
+    }
+    const mr = mapEl!.getBoundingClientRect();
+    for (const el of textLayer?.querySelectorAll<HTMLElement>(".atx") ?? []) {
+      const r = el.getBoundingClientRect();
+      const x0 = r.left - mr.left, y0 = r.top - mr.top;
+      if (x0 < b.x + b.w && x0 + r.width > b.x && y0 < b.y + b.h && y0 + r.height > b.y) set.add(`t:${el.dataset.id}`);
+    }
+    setSelection(set);
+  }
+  async function removeSelection() {
+    const set = [...multi];
+    multi = new Set();
+    hoverKey = null;
+    for (const k of set) {
+      if (k.startsWith("t:")) await app.atlasDeleteText(Number(k.slice(2)));
+      else {
+        const item = byKey.get(k);
+        if (item) await app.atlasRemoveCell(item.kind, item.id);
+      }
+    }
+    app.setFlash(`Removed ${set.length} items from the map`, 1600);
+  }
+  const multiAllHl = $derived(multiHexes.length > 0 && multiHexes.every((k) => cellByKey.get(k)?.highlighted));
+  function multiHighlight() {
+    const on = !multiAllHl;
+    void app.atlasSaveCells(multiHexes.map((k) => ({ ...cellByKey.get(k)!, highlighted: on })));
+  }
+  function multiGroup(id: number) {
+    void app.atlasSaveCells(multiHexes.map((k) => ({ ...cellByKey.get(k)!, groupId: id })));
   }
   async function takeOff(key: string) {
     const item = byKey.get(key);
@@ -357,9 +448,14 @@
     // capture only once a drag goes live, so plain clicks and double-clicks
     // still reach the hexagon / header under the pointer
     const hexEl = target.closest<SVGGElement>(".hex");
+    const hit = hexEl ? hexEl.dataset.key! : txEl ? `t:${txEl.dataset.id}` : null;
+    // Shift, or grabbing one of several selected items → a group gesture
+    if (hit && (e.shiftKey || (multi.size > 1 && multi.has(hit)))) {
+      drag = { kind: "group", hit, shift: e.shiftKey, sx: e.clientX, sy: e.clientY, live: false, hexes: [], texts: [], anchor: null, target: null };
+      return;
+    }
     if (hexEl) {
-      const key = hexEl.dataset.key!;
-      drag = { kind: "hex", key, members: e.shiftKey ? clusterOf(key, pos, occ) : [key], sx: e.clientX, sy: e.clientY, live: false, target: null };
+      drag = { kind: "hex", key: hit!, members: [hit!], sx: e.clientX, sy: e.clientY, live: false, target: null };
       return;
     }
     if (txEl) {
@@ -367,6 +463,7 @@
       if (t) drag = { kind: "text", id: t.id, sx: e.clientX, sy: e.clientY, ox: t.x, oy: t.y, live: false };
       return;
     }
+    if (e.shiftKey) { drag = { kind: "box", sx: e.clientX, sy: e.clientY, live: false }; return; }
     drag = { kind: "pan", sx: e.clientX, sy: e.clientY, cx: cam.x, cy: cam.y, live: false };
   }
 
@@ -386,9 +483,44 @@
       drag.live = true;
       try { mapEl!.setPointerCapture(e.pointerId); } catch {}
       if (drag.kind === "hex") {
+        selectedKey = null; selectedText = null;
         movingKeys = new Set(drag.members);
         if (drag.members.length === 1) docks = dockSlots(placedEntries(), occ, new Set(drag.members));
       }
+      if (drag.kind === "group") {
+        const set = new Set(selection());
+        set.add(drag.hit);
+        setSelection(set);
+        drag.hexes = [...set].filter((k) => !k.startsWith("t:") && pos.has(k));
+        drag.texts = [...set].filter((k) => k.startsWith("t:")).map((k) => Number(k.slice(2)));
+        drag.anchor = drag.hit.startsWith("t:") ? (drag.hexes[0] ?? null) : drag.hit;
+        movingKeys = new Set(drag.hexes);
+      }
+    }
+    if (drag.kind === "box") {
+      const r = mapEl!.getBoundingClientRect();
+      const x0 = drag.sx - r.left, y0 = drag.sy - r.top, x1 = e.clientX - r.left, y1 = e.clientY - r.top;
+      boxRect = { x: Math.min(x0, x1), y: Math.min(y0, y1), w: Math.abs(x1 - x0), h: Math.abs(y1 - y0) };
+      return;
+    }
+    if (drag.kind === "group") {
+      const n = drag.hexes.length + drag.texts.length;
+      const ids = new Set(drag.texts);
+      if (drag.anchor) {
+        // hexagons snap to the grid; texts follow the snapped offset so the
+        // layout keeps its exact alignment
+        const a = pos.get(drag.anchor)!;
+        const ac = center(a.c, a.r);
+        const cell = cellAt(ac.x + dx / cam.s, ac.y + dy / cam.s);
+        const t = shiftCluster(drag.hexes, drag.anchor, cell, pos, occ);
+        preview = t; drag.target = t;
+        const nc = center(cell.c, cell.r);
+        groupShift = { ids, dx: Math.round(nc.x - ac.x), dy: Math.round(nc.y - ac.y) };
+        showGhost(drag.anchor, e.clientX, e.clientY, `Moving ${n} items`);
+      } else {
+        groupShift = { ids, dx: Math.round(dx / cam.s), dy: Math.round(dy / cam.s) };
+      }
+      return;
     }
     if (drag.kind === "pan") {
       cam = { ...cam, x: drag.cx + dx, y: drag.cy + dy };
@@ -419,7 +551,25 @@
     drag = null;
     if (d.kind === "pan") {
       if (d.live) persistCam();
-      else { selectedKey = null; selectedText = null; }
+      else { selectedKey = null; selectedText = null; multi = new Set(); }
+      return;
+    }
+    if (d.kind === "box") {
+      const b = boxRect;
+      boxRect = null;
+      if (d.live && b) selectInBox(b);
+      return;
+    }
+    if (d.kind === "group") {
+      const gs = groupShift;
+      groupShift = null;
+      clearDragVisuals();
+      if (!d.live) {
+        if (d.shift) toggleSel(d.hit);
+        else setSelection(new Set([d.hit])); // plain click inside a selection picks just that one
+        return;
+      }
+      void moveGroup(d.hexes, d.texts, d.target, gs);
       return;
     }
     if (d.kind === "text") {
@@ -446,7 +596,7 @@
   function onPointerCancel(e: PointerEvent) {
     pointers.delete(e.pointerId);
     pinch = null;
-    if (drag) { drag = null; clearDragVisuals(); textDrag = null; }
+    if (drag) { drag = null; clearDragVisuals(); textDrag = null; groupShift = null; boxRect = null; }
   }
 
   // tray → map (the drag starts in the panel, so listen on the window)
@@ -527,7 +677,8 @@
   function textStyle(t: AtlasText) {
     const fs = sizeOf(t);
     const w = Math.round((BASE_WIDTH[t.kind] * fs) / DEFAULT_SIZE[t.kind]);
-    return `font-size:${fs}px;${t.kind === "h1" ? "max-width" : "width"}:${w}px`;
+    // headers never wrap on their own (Shift + Enter breaks a line); notes wrap
+    return t.kind === "note" ? `font-size:${fs}px;width:${w}px` : `font-size:${fs}px`;
   }
   // drag the corner grip: the size follows the box's new width
   let resize: { id: number; s0: number; w0: number; sx: number; sy: number } | null = null;
@@ -644,15 +795,24 @@
   function onKey(e: KeyboardEvent) {
     const a = document.activeElement as HTMLElement | null;
     if (a && (a.isContentEditable || a.tagName === "INPUT" || a.tagName === "TEXTAREA")) return;
-    if (e.metaKey || e.ctrlKey) return;
-    if (tour) {
-      if (e.key === "ArrowRight" || e.key === "ArrowDown" || e.key === " ") { e.preventDefault(); showStep(tour.i + 1); return; }
-      if (e.key === "ArrowLeft" || e.key === "ArrowUp") { e.preventDefault(); showStep(tour.i - 1); return; }
-      if (e.key === "Escape") { endTour(); return; }
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "f") {
+      e.preventDefault();
+      findEl?.focus();
+      findEl?.select();
+      return;
     }
-    if (e.key === "Escape") { selectedKey = null; selectedText = null; }
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "a") {
+      e.preventDefault();
+      setSelection(new Set([...placed.map((p) => p.item.key), ...(atlas?.texts ?? []).map((t) => `t:${t.id}`)]));
+      return;
+    }
+    if (e.metaKey || e.ctrlKey) return;
+    if (e.key === "Escape") { selectedKey = null; selectedText = null; multi = new Set(); }
     if (e.key === "Delete" || e.key === "Backspace") {
-      if (selectedText !== null) {
+      if (multi.size) {
+        e.preventDefault();
+        void removeSelection(); // hexagons back to To place, headers/notes deleted
+      } else if (selectedText !== null) {
         e.preventDefault();
         void app.atlasDeleteText(selectedText);
         selectedText = null;
@@ -667,7 +827,10 @@
 
   // ---------- mount ----------
   onMount(() => {
-    try { panelOpen = localStorage.getItem("atlasPanel") !== "closed"; } catch {}
+    // The Atlas wants the whole width: hide the sidebar while it's open, and
+    // bring it back on the way out if we were the ones who hid it.
+    const hadSidebar = !app.sidebarCollapsed;
+    app.sidebarCollapsed = true;
     let savedCam = false;
     try {
       const raw = localStorage.getItem("atlasCam");
@@ -684,7 +847,10 @@
     };
     mapEl?.addEventListener("wheel", wheel, { passive: false });
     needFit = !savedCam;
-    return () => { ro.disconnect(); mapEl?.removeEventListener("wheel", wheel); stopFlight(); };
+    return () => {
+      ro.disconnect(); mapEl?.removeEventListener("wheel", wheel); stopFlight();
+      if (hadSidebar) app.sidebarCollapsed = false;
+    };
   });
   // once the data is in: play the entrance and, on a first visit, frame it
   let needFit = false;
@@ -695,12 +861,9 @@
     playIntro();
     if (needFit) requestAnimationFrame(() => requestAnimationFrame(() => (cam = fitCam())));
   });
-  $effect(() => {
-    try { localStorage.setItem("atlasPanel", panelOpen ? "open" : "closed"); } catch {}
-  });
 </script>
 
-<svelte:window onkeydown={onKey} onpointermove={onWindowMove} onpointerup={onWindowUp} />
+<svelte:window onkeydown={(e) => { onShift(e); onKey(e); }} onkeyup={onShift} onblur={() => (shiftDown = false)} onpointermove={onWindowMove} onpointerup={onWindowUp} />
 
 <div class="flex h-full min-h-0">
   <div
@@ -709,6 +872,7 @@
     class:focusing={!!lit}
     class:titles
     class:intro
+    class:shift={shiftDown && editingText === null}
     role="application"
     aria-label="The Atlas — hexagon map"
     onpointerdown={onPointerDown}
@@ -736,13 +900,14 @@
             {@const c = center(p.cell.col, p.cell.row)}
             {@const col = colorOf(p.cell)}
             {@const ink = inkOn(col)}
-            {@const sel = selectedKey === p.item.key}
+            {@const sel = selectedKey === p.item.key || multi.has(p.item.key)}
             <g
               class="hex"
               class:hl={p.cell.highlighted}
               class:sel
               class:moving={movingKeys.has(p.item.key)}
               class:landed={landedKey === p.item.key}
+              class:found={foundKey === p.item.key}
               class:lit={lit?.has(p.item.key)}
               data-key={p.item.key}
               transform="translate({c.x.toFixed(1)} {c.y.toFixed(1)})"
@@ -785,13 +950,15 @@
     <!-- headers + short notes (HTML so they edit in place) -->
     <div bind:this={textLayer} class="pointer-events-none absolute left-0 top-0 origin-top-left" style="transform:translate({cam.x}px,{cam.y}px) scale({cam.s})">
       {#each atlas?.texts ?? [] as t (t.id)}
-        {@const x = textDrag?.id === t.id ? textDrag.x : t.x}
-        {@const y = textDrag?.id === t.id ? textDrag.y : t.y}
+        {@const gsh = groupShift?.ids.has(t.id) ? groupShift : null}
+        {@const x = textDrag?.id === t.id ? textDrag.x : t.x + (gsh?.dx ?? 0)}
+        {@const y = textDrag?.id === t.id ? textDrag.y : t.y + (gsh?.dy ?? 0)}
         <div
           class="atx {t.kind}"
-          class:sel={selectedText === t.id}
+          class:sel={selectedText === t.id || multi.has(`t:${t.id}`)}
           class:editing={editingText === t.id}
           class:lit={lit?.has(`t:${t.id}`)}
+          class:found={foundKey === `t:${t.id}`}
           data-id={t.id}
           style="left:{x}px;top:{y}px;--d:{Math.round((t.y - minTextY) * 1.1 + 120)}ms"
           role="presentation"
@@ -832,7 +999,26 @@
 
     <!-- floating tools: no second toolbar under the TopNav -->
     <div class="atlas-ui tools">
-      <button type="button" class="play" onclick={() => (tour ? endTour() : startTour())}>{tour ? "■ Stop" : "▶ Tour"}</button>
+      <label class="find" class:none={findQ.trim() && !matches.length}>
+        <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><circle cx="7" cy="7" r="4.6" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="m10.5 10.5 3.2 3.2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+        <input
+          bind:this={findEl}
+          bind:value={findQ}
+          oninput={() => (findI = 0)}
+          onkeydown={onFindKey}
+          placeholder="Find on map  ⌘F"
+          aria-label="Find on map"
+          spellcheck="false"
+        />
+        {#if findQ.trim()}
+          <span class="cnt" aria-live="polite">{matches.length ? `${Math.min(findI, matches.length - 1) + 1} of ${matches.length}` : "No match"}</span>
+          {#if matches.length > 1}
+            <button type="button" class="nav" aria-label="Previous match" title="Shift + Enter" onclick={() => goToMatch(findI - 1)}>‹</button>
+            <button type="button" class="nav" aria-label="Next match" title="Enter" onclick={() => goToMatch(findI + 1)}>›</button>
+          {/if}
+          <button type="button" class="nav" aria-label="Clear" title="Esc" onclick={() => { findQ = ""; hoverKey = null; }}>✕</button>
+        {/if}
+      </label>
       <span class="sep"></span>
       <button type="button" onclick={() => addText("h2")}><span class="t">T</span> Header</button>
       <button type="button" onclick={() => addText("note")}><span class="i">a</span> Short note</button>
@@ -845,6 +1031,19 @@
 
     {#if !panelOpen}
       <button type="button" class="atlas-ui reopen" onclick={() => (panelOpen = true)}>◧ Panel</button>
+      {#if reading}
+        <!-- the Reading section, floating, while the panel is hidden -->
+        <div class="readfloat" aria-live="polite">
+          <span class="tile" style="background:{reading.color}"></span>
+          <div class="txt">
+            <span class="ttl">{reading.item.title}</span>
+            <span class="meta">{KIND_LABEL[reading.item.kind]} · {reading.item.meta}</span>
+            {#if reading.groupName !== null}
+              <span class="meta">{reading.groupName}{reading.highlighted ? " · highlighted" : ""}</span>
+            {/if}
+          </div>
+        </div>
+      {/if}
     {/if}
 
     <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -860,7 +1059,29 @@
       </div>
     {/if}
 
-    {#if selItem && selCell && popPos && !tour}
+    {#if boxRect}
+      <div class="selbox" style="left:{boxRect.x}px;top:{boxRect.y}px;width:{boxRect.w}px;height:{boxRect.h}px"></div>
+    {/if}
+
+    {#if multi.size > 1}
+      <div class="atlas-ui multibar" role="toolbar" aria-label="Selection">
+        <span class="n">{multi.size} selected</span>
+        {#if multiHexes.length}
+          <span class="sep"></span>
+          <button type="button" class="hlbtn" aria-pressed={multiAllHl} style="--hl:{hlFill}" onclick={multiHighlight}>{multiAllHl ? "★ Highlighted" : "☆ Highlight"}</button>
+          <div class="sws" role="group" aria-label="Move to group">
+            {#each groups as g (g.id)}
+              <button type="button" aria-label="Move to {g.name}" title={g.name} style="background-color:{g.color}" onclick={() => multiGroup(g.id)}></button>
+            {/each}
+          </div>
+        {/if}
+        <span class="sep"></span>
+        <button type="button" class="ghostbtn" title="Delete key" onclick={removeSelection}>Take off map</button>
+        <button type="button" class="x" aria-label="Clear selection" title="Esc" onclick={() => (multi = new Set())}>✕</button>
+      </div>
+    {/if}
+
+    {#if selItem && selCell && popPos}
       <div bind:this={popEl} class="atlas-ui pop" style="left:{popPos.left}px;top:{popPos.top}px" role="dialog" aria-label={selItem.title}>
         <div class="k"><span>{KIND_LABEL[selItem.kind]}</span><span>{selItem.meta}</span></div>
         <div class="ttl">{selItem.title}</div>
@@ -871,7 +1092,9 @@
             <button type="button" role="radio" aria-checked={selCell.groupId === g.id} aria-label={g.name} title={g.name} style="background-color:{g.color};--dot:{inkOn(g.color)}" onclick={() => setGroup(g.id)}></button>
           {/each}
         </div>
-        {#if clusterSize > 1}<p class="hint">Part of a cluster of {clusterSize}. Shift + drag to move all of it.</p>{/if}
+        {#if clusterSize > 1}
+          <button type="button" class="ghostbtn" onclick={() => selectedKey && setSelection(new Set(clusterOf(selectedKey, pos, occ)))}>Select its cluster ({clusterSize})</button>
+        {/if}
         <div class="row">
           <button type="button" class="primary" onclick={() => app.openAtlasItem(selItem.kind, selItem.id)}>Open {KIND_LABEL[selItem.kind].toLowerCase()}</button>
           <button type="button" class="ghostbtn" title="Delete key" onclick={() => selectedKey && takeOff(selectedKey)}>Take off map</button>
@@ -879,17 +1102,7 @@
       </div>
     {/if}
 
-    {#if tour}
-      {@const st = tour.steps[tour.i]}
-      <div class="atlas-ui tourbar">
-        <button type="button" aria-label="Previous section" disabled={tour.i === 0} onclick={() => showStep(tour!.i - 1)}>‹</button>
-        <span class="lbl" aria-live="polite">{st.label}<span class="n">{tour.i + 1} of {tour.steps.length}</span></span>
-        <button type="button" aria-label="Next section" disabled={tour.i === tour.steps.length - 1} onclick={() => showStep(tour!.i + 1)}>›</button>
-        <button type="button" aria-label="End tour" onclick={endTour}>✕</button>
-      </div>
-    {:else}
-      <div class="hint-bar">Scroll to move · ⌘ + scroll or pinch to zoom · Shift + drag moves a cluster · double-click opens</div>
-    {/if}
+      <div class="hint-bar">Scroll to move · ⌘ + scroll or pinch to zoom · Shift + click or Shift + drag selects many · ⌘A all · double-click opens</div>
   </div>
 
   {#if panelOpen}
@@ -936,6 +1149,7 @@
 
 <style>
   .atlas-map { touch-action: none; cursor: grab; user-select: none; }
+  .atlas-map.shift, .atlas-map.shift :global(*) { cursor: pointer !important; }
   .hex { cursor: pointer; transition: opacity 0.35s; outline: none; }
   .hex:focus-visible .shape { stroke: var(--accent); stroke-width: 2.5; }
   .hb { transition: transform 0.18s cubic-bezier(0.2, 1.4, 0.4, 1); }
@@ -963,6 +1177,7 @@
 
   .atx { position: absolute; pointer-events: auto; cursor: move; }
   .atx .tb { white-space: pre-wrap; outline: none; }
+  .atx.h1 .tb, .atx.h2 .tb { white-space: pre; }
   .atx.h1 .tb { font-family: "Archivo", "Helvetica Neue", Arial, sans-serif; font-weight: 800; line-height: 1; letter-spacing: -0.03em; }
   .atx.h2 .tb { font-family: "Archivo", "Helvetica Neue", Arial, sans-serif; font-weight: 700; line-height: 1.12; letter-spacing: -0.015em; }
   .atx.note .tb { font-style: italic; font-weight: 300; line-height: 1.45; }
@@ -973,11 +1188,11 @@
     background: white; border: 2px solid var(--accent); cursor: nwse-resize; touch-action: none;
   }
   .atx .acts { position: absolute; right: -8px; top: -40px; display: flex; gap: 4px; }
-  .atx .acts button, .tools button, .reopen, .pop .ghostbtn {
+  .atx .acts button, .tools button, .reopen, .pop .ghostbtn, .multibar .ghostbtn {
     height: 30px; padding: 0 10px; border-radius: 8px; border: 1px solid rgba(0, 0, 0, 0.1);
     background: white; color: #27272a; font-size: 12.5px; font-weight: 600; white-space: nowrap;
   }
-  :global(.dark) .atx .acts button, :global(.dark) .tools button, :global(.dark) .reopen, :global(.dark) .pop .ghostbtn {
+  :global(.dark) .atx .acts button, :global(.dark) .tools button, :global(.dark) .reopen, :global(.dark) .pop .ghostbtn, :global(.dark) .multibar .ghostbtn {
     background: #27272a; color: #f4f4f5; border-color: rgba(255, 255, 255, 0.1);
   }
 
@@ -991,15 +1206,39 @@
   .tools button:hover { background: rgba(0, 0, 0, 0.05); }
   :global(.dark) .tools button { background: transparent; }
   :global(.dark) .tools button:hover { background: rgba(255, 255, 255, 0.08); }
-  .tools .play { background: var(--accent); color: white; }
-  .tools .play:hover { background: var(--accent); opacity: 0.9; }
-  :global(.dark) .tools .play { background: var(--accent); color: white; }
+  .find {
+    display: flex; align-items: center; gap: 4px; height: 30px; padding: 0 4px 0 9px; border-radius: 8px;
+    background: rgba(127, 127, 127, 0.1); cursor: text; opacity: 1;
+  }
+  .find svg { opacity: 0.55; flex-shrink: 0; }
+  .find input { width: 150px; border: 0; outline: none; background: transparent; color: inherit; font-size: 12.5px; padding: 0 2px; }
+  .find:focus-within { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent); }
+  .find.none .cnt { color: #d92d20; opacity: 1; }
+  .find .cnt { font-size: 11.5px; font-weight: 600; opacity: 0.6; white-space: nowrap; font-variant-numeric: tabular-nums; padding: 0 2px; }
+  .tools .find .nav { height: 24px; min-width: 24px; padding: 0 5px; border-radius: 6px; font-size: 13px; }
+  .hex.found .shape { stroke: var(--accent); stroke-width: 3.5; }
+  .atx.found { outline: 2px solid var(--accent); outline-offset: 6px; }
   .tools .t { font-family: "Archivo", sans-serif; font-weight: 800; }
   .tools .i { font-style: italic; font-weight: 400; }
   .tools .z { width: 30px; padding: 0; font-size: 16px; }
   .tools .zl { min-width: 42px; text-align: center; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
   .tools .sep { width: 1px; height: 18px; background: rgba(127, 127, 127, 0.3); margin: 0 2px; }
   .reopen { position: absolute; right: 30px; top: 12px; z-index: 4; }
+  .readfloat {
+    position: absolute; right: 30px; top: 52px; z-index: 4; pointer-events: none;
+    display: flex; gap: 11px; align-items: flex-start; width: 270px; box-sizing: border-box; padding: 11px 13px; border-radius: 12px;
+    background: rgba(255, 255, 255, 0.92); color: #27272a; border: 1px solid rgba(0, 0, 0, 0.08);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.14); backdrop-filter: blur(8px);
+  }
+  :global(.dark) .readfloat { background: rgba(35, 34, 32, 0.92); color: #ecebe6; border-color: rgba(255, 255, 255, 0.08); }
+  .readfloat .tile { width: 30px; height: 34px; flex-shrink: 0; clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); }
+  .readfloat .txt { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  .readfloat .txt { flex: 1; }
+  .readfloat .ttl {
+    font-family: "Archivo", sans-serif; font-size: 15px; font-weight: 700; line-height: 1.2; overflow-wrap: anywhere;
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden;
+  }
+  .readfloat .meta { font-size: 11.5px; opacity: 0.65; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
   .vbar { position: absolute; right: 10px; top: 14px; bottom: 14px; width: 8px; border-radius: 99px; background: rgba(127, 127, 127, 0.12); cursor: pointer; z-index: 3; }
   .vbar .thumb { position: absolute; left: 0; right: 0; border-radius: 99px; background: rgba(127, 127, 127, 0.45); }
@@ -1024,7 +1263,6 @@
   .pop .k { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.65; }
   .pop .ttl { font-family: "Archivo", sans-serif; font-size: 18px; font-weight: 700; line-height: 1.2; }
   .pop .lab { font-size: 12px; font-weight: 600; }
-  .pop .hint { margin: 0; font-size: 12.5px; opacity: 0.7; }
   .pop .sws { display: flex; flex-wrap: wrap; gap: 6px; }
   .pop .sws button { width: 24px; height: 27px; border: 0; padding: 0; clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); }
   .pop .sws button[aria-checked="true"] { background-image: radial-gradient(circle, var(--dot, #1d1d1f) 0 3.5px, transparent 4.5px); }
@@ -1033,16 +1271,21 @@
   .hlbtn { height: 30px; padding: 0 12px; border-radius: 99px; border: 1px solid rgba(127, 127, 127, 0.3); background: transparent; color: inherit; font-size: 12.5px; font-weight: 600; }
   .hlbtn[aria-pressed="true"] { background: var(--hl); border-color: transparent; color: white; }
 
-  .tourbar {
-    position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); z-index: 6;
-    display: flex; align-items: center; gap: 6px; padding: 6px; border-radius: 99px;
-    background: #26262a; color: white; box-shadow: 0 14px 34px rgba(0, 0, 0, 0.28);
+  .selbox { position: absolute; z-index: 4; pointer-events: none; border: 1.5px solid var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); border-radius: 3px; }
+  .multibar {
+    position: absolute; left: 50%; top: 14px; transform: translateX(-50%); z-index: 6;
+    display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 14px; border-radius: 99px;
+    background: white; color: #27272a; border: 1px solid rgba(0, 0, 0, 0.08); box-shadow: 0 12px 30px rgba(0, 0, 0, 0.16);
+    white-space: nowrap; cursor: default;
   }
-  .tourbar button { height: 34px; min-width: 34px; border: 0; border-radius: 99px; background: transparent; color: white; font-size: 15px; font-weight: 700; }
-  .tourbar button:hover:not(:disabled) { background: rgba(255, 255, 255, 0.14); }
-  .tourbar button:disabled { opacity: 0.35; }
-  .tourbar .lbl { padding: 0 10px; font-family: "Archivo", sans-serif; font-weight: 700; font-size: 15px; white-space: nowrap; }
-  .tourbar .n { font-family: inherit; font-weight: 600; font-size: 12.5px; opacity: 0.75; margin-left: 8px; font-variant-numeric: tabular-nums; }
+  :global(.dark) .multibar { background: #232220; color: #ecebe6; border-color: rgba(255, 255, 255, 0.08); }
+  .multibar .n { font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .multibar .sep { width: 1px; height: 20px; background: rgba(127, 127, 127, 0.25); }
+  .multibar .sws { display: flex; gap: 4px; }
+  .multibar .sws button { width: 18px; height: 20px; border: 0; padding: 0; clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); }
+  .multibar .sws button:hover { filter: brightness(0.92); }
+  .multibar .x { width: 30px; height: 30px; border: 0; border-radius: 99px; background: transparent; color: inherit; font-size: 13px; }
+  .multibar .x:hover { background: rgba(127, 127, 127, 0.14); }
 
   .atlas-ghost { position: fixed; z-index: 60; pointer-events: none; display: flex; align-items: center; gap: 8px; filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.22)); }
   .atlas-ghost .g { width: 52px; height: 60px; clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); }
