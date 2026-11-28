@@ -2,6 +2,7 @@
   import { untrack } from "svelte";
   import { app } from "$lib/stores/app.svelte";
   import { checkinSrc, type Checkin } from "$lib/ipc";
+  import { parseSqlUtc } from "$lib/tasktime";
 
   type Props = {
     checkins: Checkin[];
@@ -16,6 +17,19 @@
     checkins[Math.min(idx, Math.max(0, checkins.length - 1))],
   );
 
+  // The strip shows a window of WIN thumbnails that follows the current one,
+  // so 70+ check-ins stay one tidy row; the arrows / ← → reach all of them.
+  const WIN = 20;
+  let cur = $derived(Math.min(idx, Math.max(0, checkins.length - 1)));
+  let winStart = $derived(Math.max(0, Math.min(cur - Math.floor(WIN / 2), checkins.length - WIN)));
+  let strip = $derived(checkins.slice(winStart, winStart + WIN));
+  const go = (d: number) => (idx = (cur + d + checkins.length) % checkins.length);
+  let when = $derived(
+    active
+      ? (parseSqlUtc(active.createdAt)?.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric", year: "numeric" }) ?? "")
+      : "",
+  );
+
   // If the last check-in is deleted out from under us, close.
   $effect(() => {
     if (checkins.length === 0) onClose();
@@ -23,9 +37,10 @@
 
   function onKey(e: KeyboardEvent) {
     if (e.key === "Escape") onClose();
-    else if (e.key === "ArrowRight") idx = (idx + 1) % checkins.length;
-    else if (e.key === "ArrowLeft")
-      idx = (idx - 1 + checkins.length) % checkins.length;
+    else if (e.key === "ArrowRight") go(1);
+    else if (e.key === "ArrowLeft") go(-1);
+    else if (e.key === "Home") idx = 0;
+    else if (e.key === "End") idx = checkins.length - 1;
   }
 
   async function del() {
@@ -43,11 +58,12 @@
     aria-label="Close check-in"
     onclick={onClose}
   ></button>
-  <div class="fixed left-1/2 top-1/2 z-[111] w-full max-w-md -translate-x-1/2 -translate-y-1/2 px-4">
+  <div class="fixed left-1/2 top-1/2 z-[111] w-full max-w-4xl -translate-x-1/2 -translate-y-1/2 px-4">
+    <div class="mx-auto max-w-md">
     <figure class="overflow-hidden rounded-2xl border border-white/10 bg-neutral-900 shadow-2xl">
       <img src={checkinSrc(active.path)} alt="Check-in" class="w-full" />
       <figcaption class="flex items-center justify-between px-4 py-2.5 text-xs text-neutral-300">
-        <span>📸 Captured when this list was created</span>
+        <span>📸 {when}<span class="ml-2 tabular-nums text-neutral-500">{cur + 1} of {checkins.length}</span></span>
         <button
           type="button"
           class="rounded p-1 text-neutral-400 transition-colors hover:bg-red-950/60 hover:text-red-400"
@@ -59,21 +75,36 @@
         </button>
       </figcaption>
     </figure>
+    </div>
     {#if checkins.length > 1}
-      <div class="mt-2 flex flex-wrap justify-center gap-1.5">
-        {#each checkins as c, i (c.id)}
-          <button
-            type="button"
-            class="h-10 w-10 overflow-hidden rounded-md border-2 transition-colors"
-            class:border-white={i === idx}
-            class:border-transparent={i !== idx}
-            aria-label="Check-in {i + 1}"
-            onclick={() => (idx = i)}
-          >
-            <img src={checkinSrc(c.path)} alt="" class="h-full w-full object-cover" />
-          </button>
-        {/each}
+      <div class="mt-2 flex items-center justify-center gap-1.5">
+        <button type="button" class="nav" aria-label="Previous check-in" title="←" onclick={() => go(-1)}>‹</button>
+        <div class="flex min-w-0 gap-1 overflow-hidden">
+          {#each strip as c, j (c.id)}
+            {@const i = winStart + j}
+            <button
+              type="button"
+              class="h-9 w-9 shrink-0 overflow-hidden rounded-md border-2 transition-colors"
+              class:border-white={i === cur}
+              class:border-transparent={i !== cur}
+              class:opacity-60={i !== cur}
+              aria-label="Check-in {i + 1}"
+              onclick={() => (idx = i)}
+            >
+              <img src={checkinSrc(c.path)} alt="" class="h-full w-full object-cover" />
+            </button>
+          {/each}
+        </div>
+        <button type="button" class="nav" aria-label="Next check-in" title="→" onclick={() => go(1)}>›</button>
       </div>
     {/if}
   </div>
 {/if}
+
+<style>
+  .nav {
+    flex-shrink: 0; width: 30px; height: 36px; border-radius: 8px; border: 0;
+    background: rgb(255 255 255 / 0.1); color: white; font-size: 18px; line-height: 1;
+  }
+  .nav:hover { background: rgb(255 255 255 / 0.2); }
+</style>
