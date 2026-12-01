@@ -98,24 +98,13 @@
     await getCurrentWindow().destroy();
   }
 
-  // The visual views want the whole width: entering one hides the sidebar,
-  // leaving them brings it back if it was showing. Moving between them keeps
-  // it hidden, and ⌘\ still toggles it while you're there.
+  // The wide views (Atlas, Ledger, Mirror) collapse the sidebar every time
+  // they open (app.openAtlas / openLedger / openMirror). Leaving them for any
+  // other view brings it back if it was showing before.
   const WIDE_VIEWS = new Set(["atlas", "ledger", "mirror"]);
-  let wasWide = false;
-  let restoreSidebar = false;
   $effect(() => {
     const wide = WIDE_VIEWS.has(app.view);
-    untrack(() => {
-      if (wide && !wasWide) {
-        restoreSidebar = !app.sidebarCollapsed;
-        app.sidebarCollapsed = true;
-      } else if (!wide && wasWide) {
-        if (restoreSidebar) app.sidebarCollapsed = false;
-        restoreSidebar = false;
-      }
-      wasWide = wide;
-    });
+    if (!wide) untrack(() => app.leaveWideView());
   });
 
   onMount(() => {

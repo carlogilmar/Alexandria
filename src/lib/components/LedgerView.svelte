@@ -6,7 +6,7 @@
   // (added, finished, open); tags and tracked time are extras, never required.
   import { onMount, tick } from "svelte";
   import { app } from "$lib/stores/app.svelte";
-  import { taskTitleHtml } from "$lib/tasktime";
+  import { tagColor, taskTitleHtml } from "$lib/tasktime";
   import {
     buildModel, dateOf, isoOf, dayIndex, isoWeek, suggestThreads, threadRegex,
     type LTask, type LedgerModel,
@@ -280,35 +280,65 @@
     tagValue = "";
     if (v && !t.tags.some((g) => g.name.toLowerCase() === v.toLowerCase())) await app.ledgerAddTag(t.id, v);
   }
-  // Enter adds and closes: a still-focused empty field makes WebKit show
-  // every suggestion again, which looked like a list that wouldn't close.
-  // Picking a suggestion blurs the field BEFORE its value is filled in, so a
-  // blur waits a beat (the pick lands first) and a pick saves at once.
+  // Our own suggestion list (the native <datalist> looked plain, and Enter on
+  // a keyboard-highlighted option saved the typed text instead). ↑↓ move,
+  // Enter / Tab pick, Esc closes; the last option creates a new tag.
+  // Only tags some task still uses are offered, most-used first.
+  const usedTags = $derived.by(() => {
+    const n = new Map<string, { name: string; color: string; count: number }>();
+    for (const t of app.ledger?.tags ?? []) {
+      const cur = n.get(t.name) ?? { name: t.name, color: tagColor({ id: t.id, color: t.color }), count: 0 };
+      cur.count++;
+      n.set(t.name, cur);
+    }
+    return [...n.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+  });
+  let tagHi = $state(0);
+  type Suggestion = { name: string; color: string; count: number; create: boolean };
+  const suggestions = $derived.by<Suggestion[]>(() => {
+    if (tagging === null) return [];
+    const own = new Set((rows.find((r) => r.id === tagging)?.tags ?? []).map((g) => g.name.toLowerCase()));
+    const q = tagValue.trim().toLowerCase();
+    const pool = usedTags.filter((g) => !own.has(g.name.toLowerCase()));
+    const hits = q
+      ? [...pool.filter((g) => g.name.toLowerCase().startsWith(q)), ...pool.filter((g) => !g.name.toLowerCase().startsWith(q) && g.name.toLowerCase().includes(q))]
+      : pool;
+    const out: Suggestion[] = hits.slice(0, 8).map((g) => ({ ...g, create: false }));
+    const typed = tagValue.trim();
+    if (typed && !usedTags.some((g) => g.name.toLowerCase() === q) && !own.has(q)) out.push({ name: typed, color: "var(--accent)", count: 0, create: true });
+    return out;
+  });
+  $effect(() => {
+    void tagValue;
+    tagHi = 0; // a new query highlights the best match again
+  });
   let blurTimer: ReturnType<typeof setTimeout> | undefined;
-  function finishTagging(t: LTask) {
+  function pickTag(t: LTask, name: string) {
     clearTimeout(blurTimer);
-    if (tagging !== t.id) return;
+    tagValue = name;
     void commitTag(t);
     tagging = null;
   }
   function onTagKey(e: KeyboardEvent, t: LTask) {
-    if (e.key === "Enter") { e.preventDefault(); finishTagging(t); }
-    else if (e.key === "Escape") { e.preventDefault(); clearTimeout(blurTimer); tagValue = ""; tagging = null; }
+    const n = suggestions.length;
+    if (e.key === "ArrowDown" && n) { e.preventDefault(); tagHi = (tagHi + 1) % n; }
+    else if (e.key === "ArrowUp" && n) { e.preventDefault(); tagHi = (tagHi - 1 + n) % n; }
+    else if (e.key === "Enter" || (e.key === "Tab" && n)) {
+      e.preventDefault();
+      const s = suggestions[tagHi];
+      if (s) pickTag(t, s.name);
+      else { clearTimeout(blurTimer); tagValue = ""; tagging = null; }
+    } else if (e.key === "Escape") { e.preventDefault(); clearTimeout(blurTimer); tagValue = ""; tagging = null; }
   }
-  function onTagInput(e: Event, t: LTask) {
-    // a suggestion pick arrives as a replacement (or a plain Event), not typing
-    const kind = (e as InputEvent).inputType;
-    if (kind && kind !== "insertReplacementText") return;
-    const v = tagValue.trim().toLowerCase();
-    if (v && app.allTags.some((g) => g.name.toLowerCase() === v)) finishTagging(t);
-  }
-  function closeTagging(t: LTask) {
+  // clicking away closes without saving half-typed text
+  function closeTagging() {
     clearTimeout(blurTimer);
-    blurTimer = setTimeout(() => finishTagging(t), 250);
+    blurTimer = setTimeout(() => { tagValue = ""; tagging = null; }, 120);
   }
+
   // a click anywhere on a row opens the task, except on the tag controls
   function onRowClick(e: MouseEvent, t: LTask) {
-    if ((e.target as Element).closest(".tag, .tagadd, .tagin, .open")) return; // .open handles itself
+    if ((e.target as Element).closest(".tag, .tagadd, .tagbox, .open")) return; // .open handles itself
     void app.selectTodo(t.id);
   }
   function rowTint(t: LTask): string {
@@ -515,9 +545,6 @@
             {tagMode ? "Done tagging" : "Tag untagged tasks"}
           </button>
         </div>
-        <datalist id="ledger-tags">
-          {#each app.allTags as tg (tg.id)}<option value={tg.name}></option>{/each}
-        </datalist>
         <div class="card list">
           {#each rows as t (t.id)}
             <!-- the whole row opens the task; the inner button keeps it keyboard-reachable -->
@@ -539,18 +566,44 @@
                   </span>
                 {/each}
                 {#if tagging === t.id}
-                  <!-- svelte-ignore a11y_autofocus -->
-                  <input
-                    class="tagin"
-                    list="ledger-tags"
-                    placeholder="Tag…"
-                    aria-label="Add a tag to {t.title}"
-                    bind:value={tagValue}
-                    autofocus
-                    onkeydown={(e) => onTagKey(e, t)}
-                    oninput={(e) => onTagInput(e, t)}
-                    onblur={() => closeTagging(t)}
-                  />
+                  <span class="tagbox">
+                    <!-- svelte-ignore a11y_autofocus -->
+                    <input
+                      class="tagin"
+                      placeholder="Tag…"
+                      role="combobox"
+                      aria-expanded={suggestions.length > 0}
+                      aria-controls="ledger-tag-list"
+                      aria-autocomplete="list"
+                      aria-label="Add a tag to {t.title}"
+                      bind:value={tagValue}
+                      autofocus
+                      autocomplete="off"
+                      spellcheck="false"
+                      onkeydown={(e) => onTagKey(e, t)}
+                      onblur={closeTagging}
+                    />
+                    {#if suggestions.length}
+                      <ul class="sugg" id="ledger-tag-list" role="listbox">
+                        {#each suggestions as sg, i (sg.name + sg.create)}
+                          <li
+                            role="option"
+                            aria-selected={i === tagHi}
+                            class:hi={i === tagHi}
+                            onmousedown={(e) => { e.preventDefault(); pickTag(t, sg.name); }}
+                            onmouseenter={() => (tagHi = i)}
+                          >
+                            {#if sg.create}
+                              <span class="plus">＋</span><span class="nm">Create “{sg.name}”</span>
+                            {:else}
+                              <i style:background={sg.color}></i><span class="nm">{sg.name}</span><span class="ct">{sg.count}</span>
+                            {/if}
+                          </li>
+                        {/each}
+                      </ul>
+                      <span class="kbd">↑↓ choose · Enter add · Esc close</span>
+                    {/if}
+                  </span>
                 {:else}
                   <button type="button" class="tagadd" class:always={!t.tags.length && tagMode} onclick={() => openTagging(t.id)} title="Add a tag">＋ tag</button>
                 {/if}
@@ -676,10 +729,10 @@
   .list { padding: 4px 8px; }
   .row {
     display: flex; align-items: center; gap: 10px; width: 100%; min-width: 0; margin: 2px 0; padding: 6px 12px;
-    border-bottom: 1px solid var(--lg-row); border-radius: 6px; transition: filter 0.12s; cursor: pointer;
+    border-bottom: 1px solid var(--lg-row); border-radius: 6px; transition: box-shadow 0.12s; cursor: pointer;
   }
-  .row:hover { filter: brightness(0.97); }
-  :global(.dark) .row:hover { filter: brightness(1.12); }
+  /* an inset overlay, so the hover shows over a row's own tint too */
+  .row:hover { box-shadow: inset 0 0 0 999px color-mix(in srgb, var(--accent) 9%, transparent), 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent); }
   .open {
     flex: 0 1 auto; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 5px 0;
     border: 0; background: transparent; color: inherit; text-align: left;
@@ -700,8 +753,28 @@
   .row:hover .tagadd, .tagadd:focus-visible, .tagadd.always { opacity: 1; }
   .tagadd:hover { border-color: var(--accent); color: var(--accent); }
   .tagin {
-    height: 24px; width: 130px; padding: 0 8px; border-radius: 6px; border: 1px solid var(--accent);
+    height: 24px; width: 150px; padding: 0 8px; border-radius: 6px; border: 1px solid var(--accent);
     background: var(--lg-card); color: var(--lg-text); font-size: 12px; font-weight: 600; outline: none;
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
+  }
+  .tagbox { position: relative; display: inline-flex; }
+  .sugg {
+    position: absolute; top: calc(100% + 6px); left: 0; z-index: 30; min-width: 220px; max-width: 300px; margin: 0; padding: 5px;
+    list-style: none; background: var(--lg-card); border: 1px solid var(--lg-line); border-radius: 10px;
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.16); animation: pop 0.12s ease-out both;
+  }
+  .sugg li {
+    display: flex; align-items: center; gap: 8px; padding: 7px 9px; border-radius: 7px; cursor: pointer;
+    font-size: 12.5px; font-weight: 600; color: var(--lg-text);
+  }
+  .sugg li.hi { background: color-mix(in srgb, var(--accent) 14%, transparent); color: color-mix(in srgb, var(--accent) 65%, var(--lg-text)); }
+  .sugg li i { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+  .sugg .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sugg .ct { font-size: 11px; font-weight: 600; color: var(--lg-muted); font-variant-numeric: tabular-nums; }
+  .sugg .plus { width: 8px; text-align: center; color: var(--accent); font-weight: 700; }
+  .kbd {
+    position: absolute; top: calc(100% + 6px); left: 228px; z-index: 30; white-space: nowrap;
+    font-size: 11px; color: var(--lg-muted); padding: 4px 8px; border-radius: 6px; background: var(--lg-card); border: 1px solid var(--lg-line);
   }
   .btn.on { border-color: var(--accent); color: var(--accent); }
   .ttl { min-width: 0; font-size: 14px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

@@ -284,6 +284,22 @@ class AppStore {
     this.sidebarCollapsed = !this.sidebarCollapsed;
   }
 
+  // The wide views (Atlas, Ledger, Mirror) ALWAYS open with the sidebar
+  // collapsed, every time, even from another wide view or after ⌘\ reopened
+  // it there. Leaving them for any other view brings it back if it was
+  // showing before the first wide view (routes/+page.svelte calls
+  // leaveWideView). null = not in a wide view.
+  private sidebarBeforeWide: boolean | null = null;
+  private collapseForWideView() {
+    if (this.sidebarBeforeWide === null) this.sidebarBeforeWide = !this.sidebarCollapsed;
+    this.sidebarCollapsed = true;
+  }
+  leaveWideView() {
+    if (this.sidebarBeforeWide === null) return;
+    if (this.sidebarBeforeWide) this.sidebarCollapsed = false;
+    this.sidebarBeforeWide = null;
+  }
+
 
   notes = $state<NoteSummary[]>([]);
   selectedNote = $state<Note | null>(null);
@@ -918,6 +934,7 @@ class AppStore {
 
   async openAtlas() {
     this.recordNav();
+    this.collapseForWideView();
     this.view = "atlas";
     this.selected = null;
     this.todos = [];
@@ -1026,6 +1043,7 @@ class AppStore {
 
   async openMirror(force = false) {
     this.recordNav();
+    this.collapseForWideView();
     this.view = "mirror";
     this.selected = null;
     this.todos = [];
@@ -2285,6 +2303,7 @@ class AppStore {
 
   async openLedger() {
     this.recordNav();
+    this.collapseForWideView();
     this.view = "ledger";
     this.selected = null;
     this.todos = [];
