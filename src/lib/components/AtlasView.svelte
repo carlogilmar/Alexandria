@@ -992,7 +992,7 @@
       {/each}
     </div>
 
-    <!-- floating tools: no second toolbar under the TopNav -->
+    <!-- floating tools: no second toolbar under the app toolbar -->
     <div class="atlas-ui tools">
       <label class="find" class:none={findQ.trim() && !matches.length}>
         <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><circle cx="7" cy="7" r="4.6" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="m10.5 10.5 3.2 3.2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>

@@ -3,6 +3,7 @@
   import { formatTimestamp } from "$lib/format";
   import MarkdownEditor from "$lib/components/MarkdownEditor.svelte";
   import IdChip from "$lib/components/IdChip.svelte";
+  import NoteBanner from "$lib/components/NoteBanner.svelte";
 
   let editingTitle = $state(false);
   let titleDraft = $state("");
@@ -60,66 +61,57 @@
 <svelte:window onkeydown={onWindowKey} />
 
 {#if app.selectedNote}
-  <main class="mx-auto flex min-h-full w-full max-w-4xl flex-col px-8 py-10">
-    <header class="mb-6 flex items-end justify-between">
-      <div class="min-w-0 flex-1">
+  <main class="mx-auto flex min-h-full w-full max-w-4xl flex-col px-8 pb-10 pt-4">
+    <!-- the banner carries the title, date, id and actions (Sprint 82) -->
+    <div class="mb-8">
+      {#key app.selectedNote.id}
+      <NoteBanner>
+        {#snippet actions()}
+          <button
+            type="button"
+            class="act"
+            style:color={app.selectedNote!.pinned ? "#f59e0b" : undefined}
+            aria-label={app.selectedNote!.pinned ? "Unpin" : "Pin"}
+            title={app.selectedNote!.pinned ? "Unpin" : "Pin to sidebar"}
+            onclick={() => app.toggleSelectedNotePin()}
+          >
+            <svg viewBox="0 0 20 20" fill="currentColor" class="h-4 w-4">
+              <path d="M10 1.5a.75.75 0 01.75.75v1.293l3.116 3.116a.75.75 0 01.184.74l-.842 2.526L15 11.5v.75a.75.75 0 01-.75.75H11v4l-1 1-1-1v-4H5.75A.75.75 0 015 12.25v-.75l1.792-1.575-.842-2.526a.75.75 0 01.184-.74L9.25 3.543V2.25A.75.75 0 0110 1.5z"/>
+            </svg>
+          </button>
+          <button type="button" class="act danger" aria-label="Delete this note" title="Delete this note" onclick={() => app.deleteSelectedNote()}>
+            <svg viewBox="0 0 20 20" fill="currentColor" class="h-4 w-4">
+              <path fill-rule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zm-1 6a1 1 0 012 0v6a1 1 0 11-2 0V8zm4 0a1 1 0 112 0v6a1 1 0 11-2 0V8z" clip-rule="evenodd" />
+            </svg>
+          </button>
+        {/snippet}
+
         {#if editingTitle}
           <input
             bind:this={titleInput}
             bind:value={titleDraft}
             onblur={commitTitleEdit}
             onkeydown={onTitleKey}
-            class="w-full rounded-md border-none bg-transparent px-1 py-0 text-2xl font-semibold tracking-tight text-neutral-900 outline-none ring-2 ring-blue-500/40 focus:ring-blue-500 dark:text-neutral-100"
+            class="w-full rounded-md border-none bg-white/60 px-1 py-0 text-[32px] font-bold leading-tight tracking-tight text-neutral-900 outline-none dark:bg-black/30 dark:text-neutral-100"
+            style="box-shadow: 0 0 0 2px var(--accent)"
           />
         {:else}
           <button
             type="button"
-            class="truncate rounded-md text-left text-2xl font-semibold tracking-tight text-neutral-900 transition-colors hover:bg-neutral-200/40 dark:text-neutral-100 dark:hover:bg-neutral-700/30"
+            class="block max-w-full truncate rounded-md text-left text-[32px] font-bold leading-tight tracking-tight text-neutral-900 transition-colors hover:bg-white/50 dark:text-neutral-100 dark:hover:bg-black/20"
+            title="Rename"
             onclick={startTitleEdit}
           >
             {app.selectedNote.title}
           </button>
         {/if}
-        <p class="mt-1 flex flex-wrap items-center gap-2 text-xs uppercase tracking-widest text-neutral-400 dark:text-neutral-500">
+        <p class="mt-2 flex flex-wrap items-center gap-2 text-[11px] font-semibold uppercase tracking-widest text-neutral-500 dark:text-neutral-400">
           <span>Note · {prettyDate} · {app.selectedNote.date}</span>
           <IdChip kind="note" id={app.selectedNote.id} />
         </p>
-      </div>
-      <div class="ml-4 flex shrink-0 items-center gap-1">
-        <button
-          type="button"
-          class="rounded-md p-1.5 transition-colors"
-          class:text-amber-500={app.selectedNote.pinned}
-          class:hover:bg-amber-50={app.selectedNote.pinned}
-          class:dark:hover:bg-amber-950={app.selectedNote.pinned}
-          class:text-neutral-400={!app.selectedNote.pinned}
-          class:hover:bg-neutral-200={!app.selectedNote.pinned}
-          class:dark:text-neutral-500={!app.selectedNote.pinned}
-          class:dark:hover:bg-neutral-700={!app.selectedNote.pinned}
-          aria-label={app.selectedNote.pinned ? "Unpin" : "Pin"}
-          title={app.selectedNote.pinned ? "Unpin" : "Pin to sidebar"}
-          onclick={() => app.toggleSelectedNotePin()}
-        >
-          <svg viewBox="0 0 20 20" fill="currentColor" class="h-4 w-4">
-            <path d="M10 1.5a.75.75 0 01.75.75v1.293l3.116 3.116a.75.75 0 01.184.74l-.842 2.526L15 11.5v.75a.75.75 0 01-.75.75H11v4l-1 1-1-1v-4H5.75A.75.75 0 015 12.25v-.75l1.792-1.575-.842-2.526a.75.75 0 01.184-.74L9.25 3.543V2.25A.75.75 0 0110 1.5z"/>
-          </svg>
-        </button>
-        <button
-          type="button"
-          class="rounded-md p-1.5 text-neutral-400 transition-colors hover:bg-red-50 hover:text-red-500 dark:text-neutral-500 dark:hover:bg-red-950/40 dark:hover:text-red-400"
-          aria-label="Delete this note"
-          onclick={() => app.deleteSelectedNote()}
-        >
-          <svg viewBox="0 0 20 20" fill="currentColor" class="h-4 w-4">
-            <path
-              fill-rule="evenodd"
-              d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zm-1 6a1 1 0 012 0v6a1 1 0 11-2 0V8zm4 0a1 1 0 112 0v6a1 1 0 11-2 0V8z"
-              clip-rule="evenodd"
-            />
-          </svg>
-        </button>
-      </div>
-    </header>
+      </NoteBanner>
+      {/key}
+    </div>
 
     {#key app.selectedNote.id}
       <MarkdownEditor

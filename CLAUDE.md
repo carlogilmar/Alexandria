@@ -70,6 +70,9 @@ src/
       AtlasView / AtlasPanel.svelte  # "The Atlas" — hexagon map of notes/blueprints/
                                      #   boards + right panel (Sprint 80)
       CloseConfirm.svelte            # ⌘W / window-close confirmation (Sprint 80)
+      GoToMenu.svelte                # toolbar "Go to" menu: destinations + split /
+                                     #   theme / tint (Sprint 82; replaced TopNav)
+      NoteBanner.svelte              # animated banner + title at the top of a note
       LedgerView.svelte              # "The Ledger" — finished work as bricks per
                                      #   week + a period list (Sprint 81)
       MapTextNode / MapCommentNode / MapTitleNode  # decorative canvas nodes,
@@ -89,6 +92,7 @@ src/
       theme.svelte.ts                # light/dark/system
     atlas/hexgrid.ts                 # Atlas honeycomb geometry (pure, no DOM)
     ledger.ts                        # Ledger data shaping + thread suggestions (pure)
+    banner.ts                        # note banner patterns from a seed (pure)
     ipc.ts                           # all types + Tauri `invoke` wrappers
                                      # (garden.ts removed in Sprint 46)
   routes/
@@ -136,8 +140,10 @@ blueprints · blueprint · passwords · atlas`.
 
 UI labels diverge from internal names where renames happened — the
 internal name stays to avoid touching every callsite. The primary
-destinations live in `TopNav.svelte`, an icon cluster in a reserved top
-toolbar row of the main column (Sprint 17/18), not the sidebar.
+destinations live in `GoToMenu.svelte` (Sprint 82): one accent "Go to" button
+in the reserved top toolbar row of the main column that opens every
+destination with a label, a description and its shortcut. (It replaced the
+`TopNav.svelte` icon pill, now deleted.)
 
 Current shortcuts (Sprint 65's Stream-Deck set, + ⌘9/⌘0/⌘\\ later; the
 source of truth is `handleKeydown` in `routes/+page.svelte` and `HelpModal`):
@@ -157,16 +163,15 @@ source of truth is `handleKeydown` in `routes/+page.svelte` and `HelpModal`):
 | ⌘\\ | Show / hide the sidebar (Sprint 79) |
 | ⌘K | Command palette · `?` help · Esc dismiss |
 
-The Library (`index`) is reached from the TopNav hub icon / palette; the
+The Library (`index`) is reached from Go to / the palette; the
 `blueprints` and `feedback` view values also render it pre-filtered.
 
-`TopNav.svelte` also hosts the **back** button (`app.back()`; its ⌘[ shortcut was dropped in Sprint 65) —
-backed by `app.navStack`, a history stack each `select*`/`open*`/`goHome`
-pushes to — plus the theme toggle and the sidebar-tint picker. The
-sidebar is now search + pinned items + footer only.
-
-The toolbar row also shows the **current section label** and a **"Search ⌘K"**
-pill. **⌘K opens `CommandPalette.svelte`** — the global finder: searches every
+The toolbar row (`routes/+page.svelte`, Sprint 82) shows, left to right: a
+show-sidebar button when it's hidden, the **back** button (`app.back()`, when
+`app.canGoBack`) — backed by `app.navStack`, a history stack each
+`select*`/`open*`/`goHome` pushes to — a **breadcrumb** (section / open item's
+name, `crumbs`), then a **"Search ⌘K"** field and **Go to**. Split view, the
+light/dark toggle and the sidebar-tint picker live in the Go to menu's foot. **⌘K opens `CommandPalette.svelte`** — the global finder: searches every
 entity (client-side over loaded store state) + lists all destinations (with
 descriptions) + quick actions. It's the primary way to navigate/search; the
 sidebar box is todos-only. `FormattingHelp.svelte` (the in-app markdown
@@ -455,7 +460,24 @@ numbered, applied at startup. To add one:
 4. Don't launch the app. The author runs `pnpm tauri dev` and checks
    that migrations apply and that the change works (see "When developing").
 
-Last updated: end of Sprint 81 (THE LEDGER replaced the Dashboard + full-width views. (1) LEDGER (view
+Last updated: end of Sprint 82 (NOTE BANNERS + a quieter toolbar, plus Ledger follow-ups. (1) BANNERS:
+every note opens with a 208 px `NoteBanner` in the theme accent (`currentColor`), one of four CSS-animated
+patterns from `$lib/banner.ts` — Waves, Dot field (ripple), Honeycomb (Atlas echo), Contours — picked AND laid
+out by a RANDOM seed (`seed % 4`) drawn each time a note opens (the banner is keyed on the note id; a Shuffle
+button + per-note memory were tried and dropped). The title (32 px bold, click to rename), date and id chip sit
+bottom-left over a fade in the page colour; Pin / Delete are frosted buttons top-right. Reduced motion stops it. (2) TOOLBAR ("quiet + Go to", option C of a 4-way window mockup): left =
+show-sidebar, Back, a breadcrumb (accent icon · section · open item's name; Notes/Blueprints/Boards link back);
+right = a wider Search ⌘K field + an accent GO TO button. `GoToMenu.svelte` lists 7 destinations (Home,
+Library, Atlas, Mirror, Ledger, Activity, Passwords; the Week planner stays in the sidebar) with descriptions and shortcuts, current
+one highlighted, and a foot with Split view, Light/Dark/System and the sidebar-tint list. `TopNav.svelte` was
+DELETED; Split left the toolbar (⌘7 kept). (3) LEDGER follow-ups (Sprint 81 doc): inline tag add/remove on
+list rows with our own keyboard tag picker (↑↓ Enter/Tab Esc, colour dot + use count, used tags only,
+create-new last; replaced a native datalist that saved half-typed text), the whole row opens the task with an
+accent hover, everything follows the theme accent (bricks, an accent "time taken" ramp by lightness, neutral
+surfaces), and wide views (Atlas/Ledger/Mirror) collapse the sidebar EVERY time they open —
+`collapseForWideView()` in their `open*` store methods + `leaveWideView()` from `+page.svelte`. No backend
+change; svelte-check + build pass. See documentation/SPRINT82.md and SPRINT81.md.
+— earlier: Sprint 81 (THE LEDGER replaced the Dashboard + full-width views. (1) LEDGER (view
 `ledger`, ⌘9, stacked-bricks TopNav icon, ⌘K): accountability, "make work visible" — built only on what every
 task always has (added / finished / open); tags (13%) and tracked time (12%) are extras, never required (why
 the Dashboard failed). Mocked up over several rounds on a Design canvas (a per-day done wall was rejected as
@@ -476,7 +498,7 @@ dark via `.ledger` CSS vars. Backend: `get_ledger()` (models `LedgerTask`/`Ledge
 store `ledger`/`ledgerStale`/`loadLedger`/`invalidateLedger` (replaces `invalidateDashboard`). REMOVED
 `DashboardView.svelte`, `$lib/bubblefield.ts`, `get_dashboard` + models + test, the `dashboard` view. (2) WIDE
 VIEWS: Atlas, Ledger and Mirror hide the sidebar on entry and restore it on exit if it was showing (moving
-between them keeps it hidden; ⌘\ still toggles) — one `WIDE_VIEWS` `$effect` in `routes/+page.svelte`. 99 cargo
+between them keeps it hidden; ⌘\ still toggles) — first a `WIDE_VIEWS` `$effect` in `routes/+page.svelte`, moved into the store's `open*` methods in Sprint 82. 99 cargo
 tests + svelte-check + build pass. See documentation/SPRINT81.md.
 — earlier: Sprint 80 (THE ATLAS + a ⌘W guard. (1) ATLAS (view `atlas`, an Atlas pill in TopNav
 PRIMARY + palette, no ⌘-digit): a hexagon INFOGRAPHIC map of notes, blueprints and boards (tasks/lists excluded

@@ -90,12 +90,10 @@ View `ledger`, **⌘9**, a stacked-bricks icon in TopNav, ⌘K "The Ledger".
 ## Also: full-width views hide the sidebar
 
 Opening the Atlas, the Ledger or the Mirror hides the sidebar; leaving brings
-it back if it was showing; moving between those three keeps it hidden; ⌘\
-still toggles it. This lives in one place: a `WIDE_VIEWS` set and an `$effect`
-in `routes/+page.svelte` that tracks entering and leaving (the Atlas's own
-mount-time version was removed). A per-component mount/unmount approach was
-rejected: going straight from one wide view to another could restore the
-sidebar in between.
+it back if it was showing; ⌘\ still toggles it. A per-component
+mount/unmount approach was rejected: going straight from one wide view to
+another could restore the sidebar in between. (First built as a `WIDE_VIEWS`
+`$effect` in `routes/+page.svelte`; moved into the store later, see below.)
 
 ## Data
 
@@ -128,6 +126,36 @@ palette and Help entries now point to the Ledger.
 and `suggestThreads` were also run against the author's real database: 31
 weeks, 286 finished and 82 open tasks, Week 49 as the current week.
 
+## Later rounds from daily use
+
+- **Inline tags in the list.** Hover a row → **＋ tag**; hover a badge → **×**.
+  `app.ledgerAddTag` / `ledgerRemoveTag` patch `app.ledger.tags` in place (no
+  refetch, so the chart doesn't replay) and persist through the existing
+  `add_tag_to_todo` / `remove_tag_from_todo`. "Tag untagged tasks" shows ＋ tag
+  on every untagged row, with a count of untagged tasks in the period.
+- **Our own tag picker**, replacing a native `<datalist>`. The datalist looked
+  plain, kept its popup open after Enter (an empty focused field shows every
+  option in WebKit), saved half-typed text when an option was clicked (the
+  click blurs the field before the value lands), and Enter on a
+  keyboard-highlighted option saved the typed text instead. Now: ↑↓ move,
+  Enter / Tab pick, Esc closes, the last option creates a new tag; each tag
+  shows its colour dot and use count; only tags some task still uses are
+  offered (most-used first) and the task's own tags are left out. Clicking
+  away closes WITHOUT saving.
+- **The whole row opens the task** (except the tag controls), with an accent
+  hover overlay (an inset box-shadow, so it shows over a row's own tint).
+- **Theme colours.** The Ledger first used a fixed ink colour and warm greys.
+  Now bricks are the accent; Time taken is a ramp of the accent mixed toward
+  the text colour (heavier = slower, by lightness), the done box and badges are
+  accent-based, and the page sits on the app's own background with neutral
+  greys. Thread colours, tag colours and the rust "still open" stay fixed on
+  purpose.
+- **The sidebar collapses EVERY time** the Atlas, Ledger or Mirror opens (it
+  used to only on entry from an ordinary view). The rule moved into the store:
+  `openAtlas` / `openLedger` / `openMirror` call `collapseForWideView()`, and
+  `routes/+page.svelte` calls `app.leaveWideView()` when the view is no longer
+  wide, which restores the sidebar if it was showing before.
+
 ## Needs a live check by the author
 
 - The chart opens scrolled to today; the hover card follows the pointer.
@@ -135,4 +163,5 @@ weeks, 286 finished and 82 open tasks, Week 49 as the current week.
   after a change there.
 - Dark mode.
 - Ledger → Mirror → Home: the sidebar hides, stays hidden, and comes back.
+- The tag picker with the keyboard (type, ↑↓, Enter).
 - The installed app still shows the old Dashboard until `pnpm tauri build`.

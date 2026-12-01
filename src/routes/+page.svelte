@@ -18,7 +18,7 @@
   import PlannerView from "$lib/components/PlannerView.svelte";
   import HubView from "$lib/components/HubView.svelte";
   import BlueprintView from "$lib/components/BlueprintView.svelte";
-  import TopNav from "$lib/components/TopNav.svelte";
+  import GoToMenu from "$lib/components/GoToMenu.svelte";
   import CommandPalette from "$lib/components/CommandPalette.svelte";
   import FormattingHelp from "$lib/components/FormattingHelp.svelte";
   import AddEntityModal from "$lib/components/AddEntityModal.svelte";
@@ -86,6 +86,33 @@
     passwords: "Passwords",
   };
   let viewLabel = $derived(VIEW_LABELS[app.view] ?? "");
+
+  // Toolbar breadcrumb (Sprint 82): the section, and the open item's name when
+  // there is one. The section is a link back where that makes sense.
+  const CRUMB_ICON = {
+    note: "M5 3h7l3 3v11H5zM12 3v3h3",
+    blueprint: "M3 4h5v5H3zM12 11h5v5h-5zM8 6.5h2.5a1.5 1.5 0 0 1 1.5 1.5v3",
+    board: "M3 4h4v12H3zM8 4h4v8H8zM13 4h4v10h-4z",
+    list: "M7 5h10M7 10h10M7 15h10M3.5 5h.01M3.5 10h.01M3.5 15h.01",
+    view: "M3 3h6v6H3zM11 3h6v6h-6zM3 11h6v6H3zM11 11h6v6h-6z",
+  };
+  let crumbs = $derived.by(() => {
+    switch (app.view) {
+      case "note":
+        return { icon: CRUMB_ICON.note, section: "Notes", leaf: app.selectedNote?.title ?? "", go: () => app.openIndex() };
+      case "blueprint":
+        return { icon: CRUMB_ICON.blueprint, section: "Blueprints", leaf: app.selectedBlueprint?.title ?? "", go: () => app.openBlueprints() };
+      case "feedback-board":
+        return {
+          icon: CRUMB_ICON.board, section: "Boards", go: () => app.openFeedback(),
+          leaf: app.feedbackBoards.find((b) => b.id === app.selectedFeedbackBoardId)?.title ?? "",
+        };
+      case "list":
+        return { icon: CRUMB_ICON.list, section: app.selected?.isBacklog ? "Backlog" : "Lists", leaf: app.selected?.isBacklog ? "" : (app.selected?.title ?? ""), go: undefined };
+      default:
+        return { icon: CRUMB_ICON.view, section: viewLabel, leaf: "", go: undefined };
+    }
+  });
 
   // Close guard (Sprint 80): ⌘W sits next to ⌘E, so a window close request
   // (⌘W or the red traffic light) asks first instead of closing. A second ⌘W
@@ -240,54 +267,47 @@
     class:bg-neutral-100={app.view === "hub"}
     class:dark:bg-neutral-950={app.view === "hub"}
   >
-    <!-- Reserved top toolbar row: holds the nav menu so it never overlaps the
-         content's own top-right controls (Edit, pin, etc.). Drag region too. -->
-    <div
-      class="flex h-11 shrink-0 items-center justify-between gap-2 px-3"
-      data-tauri-drag-region
-    >
-      <div class="flex min-w-0 items-center gap-2">
-        {#if app.sidebarCollapsed}
-          <button
-            type="button"
-            class="flex h-8 items-center gap-1 rounded-md border border-neutral-200/60 bg-white/70 px-2 text-xs text-neutral-500 shadow-sm backdrop-blur transition-colors hover:bg-neutral-100 dark:border-neutral-700/60 dark:bg-neutral-900/70 dark:text-neutral-400 dark:hover:bg-neutral-800"
-            title="Show sidebar — ⌘\"
-            onclick={() => app.toggleSidebar()}
-          >
-            <svg viewBox="0 0 20 20" fill="currentColor" class="h-4 w-4">
-              <path fill-rule="evenodd" d="M3 5a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm0 5a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm1 4a1 1 0 100 2h12a1 1 0 100-2H4z" clip-rule="evenodd" />
-            </svg>
-            Sidebar
-          </button>
+    <!-- Toolbar row (Sprint 82, "quiet + Go to"): where you are on the left
+         (back + breadcrumb), Search and one Go-to menu on the right. Drag region. -->
+    <div class="flex h-12 shrink-0 items-center gap-3 px-3" data-tauri-drag-region>
+      {#if app.sidebarCollapsed}
+        <button type="button" class="tbtn" title="Show sidebar — ⌘\" aria-label="Show sidebar" onclick={() => app.toggleSidebar()}>
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" class="h-4 w-4"><rect x="2.5" y="4" width="15" height="12" rx="2" /><line x1="7.5" y1="4" x2="7.5" y2="16" /></svg>
+        </button>
+      {/if}
+      {#if app.canGoBack}
+        <button type="button" class="tbtn" title="Back" aria-label="Back" onclick={() => app.back()}>
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="h-4 w-4"><path d="M12 5l-5 5 5 5" /></svg>
+        </button>
+      {/if}
+      <nav class="flex min-w-0 items-center gap-2 text-[13.5px]" aria-label="You are here">
+        <span class="crumb-ic" aria-hidden="true">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" class="h-3.5 w-3.5"><path d={crumbs.icon} /></svg>
+        </span>
+        {#if crumbs.leaf}
+          {#if crumbs.go}
+            <button type="button" class="shrink-0 rounded px-0.5 font-medium text-neutral-500 transition-colors hover:text-neutral-800 dark:text-neutral-400 dark:hover:text-neutral-100" onclick={crumbs.go}>{crumbs.section}</button>
+          {:else}
+            <span class="shrink-0 font-medium text-neutral-500 dark:text-neutral-400">{crumbs.section}</span>
+          {/if}
+          <span class="text-neutral-300 dark:text-neutral-600">/</span>
+          <span class="truncate font-semibold text-neutral-800 dark:text-neutral-100">{crumbs.leaf}</span>
+        {:else}
+          <span class="truncate font-semibold text-neutral-800 dark:text-neutral-100">{crumbs.section}</span>
         {/if}
-        <span class="truncate text-sm font-medium text-neutral-500 dark:text-neutral-400">{viewLabel}</span>
-      </div>
-      <div class="flex items-center gap-2">
-        <button
-          type="button"
-          class="flex h-8 items-center gap-1.5 rounded-md border border-neutral-200/60 bg-white/70 px-2.5 text-xs text-neutral-500 shadow-sm backdrop-blur transition-colors hover:bg-neutral-100 dark:border-neutral-700/60 dark:bg-neutral-900/70 dark:text-neutral-400 dark:hover:bg-neutral-800"
-          title="Search everything & jump anywhere"
-          onclick={() => (app.paletteOpen = true)}
-        >
-          <svg viewBox="0 0 20 20" fill="currentColor" class="h-3.5 w-3.5"><path fill-rule="evenodd" d="M9 3.5a5.5 5.5 0 100 11 5.5 5.5 0 000-11zM2 9a7 7 0 1112.45 4.39l3.08 3.08a1 1 0 01-1.42 1.42l-3.08-3.08A7 7 0 012 9z" clip-rule="evenodd"/></svg>
-          <span class="hidden sm:inline">Search</span>
-          <kbd class="rounded border border-neutral-300/70 px-1 text-[10px] dark:border-neutral-600/70">⌘K</kbd>
-        </button>
-        <button
-          type="button"
-          class="flex h-8 w-8 items-center justify-center rounded-md border border-neutral-200/60 bg-white/70 text-neutral-500 shadow-sm backdrop-blur transition-colors hover:bg-neutral-100 dark:border-neutral-700/60 dark:bg-neutral-900/70 dark:text-neutral-400 dark:hover:bg-neutral-800"
-          style:color={app.splitOpen ? "var(--accent)" : undefined}
-          title="Split view — reference pane (⌘7)"
-          aria-label="Toggle reference pane"
-          onclick={() => app.toggleSplit()}
-        >
-          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" class="h-4 w-4">
-            <rect x="2.5" y="4" width="15" height="12" rx="2" />
-            <line x1="11.5" y1="4" x2="11.5" y2="16" />
-          </svg>
-        </button>
-        <TopNav />
-      </div>
+      </nav>
+      <span class="flex-1" data-tauri-drag-region></span>
+      <button
+        type="button"
+        class="flex h-8 w-52 items-center gap-2 rounded-[9px] border border-neutral-200/80 bg-neutral-100/80 pl-3 pr-1.5 text-[13px] text-neutral-500 transition-colors hover:border-neutral-300 dark:border-neutral-700/70 dark:bg-neutral-800/70 dark:text-neutral-400 dark:hover:border-neutral-600"
+        title="Search everything & jump anywhere"
+        onclick={() => (app.paletteOpen = true)}
+      >
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" class="h-3.5 w-3.5"><path d="M9 4a5 5 0 1 0 0 10A5 5 0 0 0 9 4zM13 13l3.5 3.5" /></svg>
+        <span class="flex-1 text-left">Search</span>
+        <kbd class="rounded-[5px] border border-neutral-200 bg-white px-1.5 text-[11px] font-semibold text-neutral-500 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-400">⌘K</kbd>
+      </button>
+      <GoToMenu />
     </div>
     <div bind:this={mainRow} class="flex min-h-0 flex-1" class:select-none={dragging}>
     <div
@@ -404,3 +424,11 @@
     📸 Capturing check-in…
   </div>
 {/if}
+
+<style>
+  .tbtn { width: 32px; height: 32px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 8px; color: #52525b; transition: background 0.15s, color 0.15s; }
+  .tbtn:hover { background: rgba(0, 0, 0, 0.06); color: #18181b; }
+  :global(.dark) .tbtn { color: #a1a1aa; }
+  :global(.dark) .tbtn:hover { background: rgba(255, 255, 255, 0.08); color: #f4f4f5; }
+  .crumb-ic { width: 24px; height: 24px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 7px; color: var(--accent); background: color-mix(in srgb, var(--accent) 13%, transparent); }
+</style>
