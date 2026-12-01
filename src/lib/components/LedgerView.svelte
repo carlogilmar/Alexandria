@@ -116,13 +116,15 @@
   }
 
   // ---------- colour ----------
-  // Same-day tasks stay plain; colour marks the exceptions. Shades step in
-  // lightness as well as hue.
+  // Everything follows the theme accent. Time taken is a ramp of it: same-day
+  // tasks are the plain accent, and the longer a task took the heavier its
+  // brick (mixed toward the text colour: darker in light mode, lighter in
+  // dark), so slow work stands out on any tint, by lightness not just hue.
   const TIME = [
     { max: 0, c: null as string | null, label: "Same day" },
-    { max: 1, c: "#e8c37a", label: "2 days" },
-    { max: 6, c: "#e0882f", label: "3–7 days" },
-    { max: Infinity, c: "#b4361a", label: "8+ days" },
+    { max: 1, c: "var(--lg-t2)", label: "2 days" },
+    { max: 6, c: "var(--lg-t3)", label: "3–7 days" },
+    { max: Infinity, c: "var(--lg-t4)", label: "8+ days" },
   ];
   function hueOf(t: LTask): string | null {
     if (colorBy === "time") return TIME.find((b) => t.dur <= b.max)!.c;
@@ -133,8 +135,11 @@
     if (filterRe && !matches(t)) return "var(--lg-off)";
     const h = hueOf(t);
     if (h) return h;
-    if (filterRe) return colorBy === "none" ? "var(--accent)" : "var(--lg-ink)";
-    return inPeriod(t.done!) ? "var(--lg-ink)" : "var(--lg-soft)";
+    // thread mode: tasks outside every thread stay neutral so threads pop
+    const thread = colorBy === "thread";
+    if (filterRe) return thread ? "var(--lg-ink)" : "var(--lg-brick)";
+    if (thread) return inPeriod(t.done!) ? "var(--lg-ink)" : "var(--lg-soft)";
+    return inPeriod(t.done!) ? "var(--lg-brick)" : "var(--lg-brick-off)";
   }
   function brickOpacity(t: LTask): number {
     if (filterRe) return 1;
@@ -261,6 +266,51 @@
     if (busiest && counters.length > 1) s += ` Busiest: ${busiest.label} (${busiest.n}).`;
     return filter ? `Only “${filter}”. ${s}` : s;
   });
+  // inline tagging
+  let tagging = $state<number | null>(null);
+  let tagValue = $state("");
+  let tagMode = $state(false); // show "＋ tag" on every untagged row, not just on hover
+  const untagged = $derived(rows.filter((t) => !t.tags.length).length);
+  function openTagging(id: number) {
+    tagging = id;
+    tagValue = "";
+  }
+  async function commitTag(t: LTask) {
+    const v = tagValue.trim();
+    tagValue = "";
+    if (v && !t.tags.some((g) => g.name.toLowerCase() === v.toLowerCase())) await app.ledgerAddTag(t.id, v);
+  }
+  // Enter adds and closes: a still-focused empty field makes WebKit show
+  // every suggestion again, which looked like a list that wouldn't close.
+  // Picking a suggestion blurs the field BEFORE its value is filled in, so a
+  // blur waits a beat (the pick lands first) and a pick saves at once.
+  let blurTimer: ReturnType<typeof setTimeout> | undefined;
+  function finishTagging(t: LTask) {
+    clearTimeout(blurTimer);
+    if (tagging !== t.id) return;
+    void commitTag(t);
+    tagging = null;
+  }
+  function onTagKey(e: KeyboardEvent, t: LTask) {
+    if (e.key === "Enter") { e.preventDefault(); finishTagging(t); }
+    else if (e.key === "Escape") { e.preventDefault(); clearTimeout(blurTimer); tagValue = ""; tagging = null; }
+  }
+  function onTagInput(e: Event, t: LTask) {
+    // a suggestion pick arrives as a replacement (or a plain Event), not typing
+    const kind = (e as InputEvent).inputType;
+    if (kind && kind !== "insertReplacementText") return;
+    const v = tagValue.trim().toLowerCase();
+    if (v && app.allTags.some((g) => g.name.toLowerCase() === v)) finishTagging(t);
+  }
+  function closeTagging(t: LTask) {
+    clearTimeout(blurTimer);
+    blurTimer = setTimeout(() => finishTagging(t), 250);
+  }
+  // a click anywhere on a row opens the task, except on the tag controls
+  function onRowClick(e: MouseEvent, t: LTask) {
+    if ((e.target as Element).closest(".tag, .tagadd, .tagin, .open")) return; // .open handles itself
+    void app.selectTodo(t.id);
+  }
   function rowTint(t: LTask): string {
     const h = hueOf(t);
     return h ? `color-mix(in srgb, ${h} 16%, transparent)` : "transparent";
@@ -286,9 +336,9 @@
   function setFrom(v: string) { if (model && v) from = dayIndex(model.base, new Date(v + "T00:00:00")); }
   function setTo(v: string) { if (model && v) to = dayIndex(model.base, new Date(v + "T00:00:00")); }
   const legend = $derived.by(() => {
-    if (colorBy === "time") return TIME.map((b) => ({ label: b.label, fill: b.c ?? "var(--lg-ink)" }));
+    if (colorBy === "time") return TIME.map((b) => ({ label: b.label, fill: b.c ?? "var(--lg-brick)" }));
     if (colorBy === "thread") return [...threads.map((t) => ({ label: t.name, fill: t.color })), { label: "No thread", fill: "var(--lg-ink)" }];
-    return [{ label: "In the selected period", fill: "var(--lg-ink)" }, { label: "Other weeks", fill: "var(--lg-soft)" }];
+    return [{ label: "In the selected period", fill: "var(--lg-brick)" }, { label: "Other weeks", fill: "var(--lg-brick-off)" }];
   });
 </script>
 
@@ -459,23 +509,56 @@
           </div>
         </div>
 
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="hint">{untagged} of {rows.length} without a tag</span>
+          <button type="button" class="btn" class:on={tagMode} aria-pressed={tagMode} onclick={() => (tagMode = !tagMode)} title="Show ＋ tag on every untagged row">
+            {tagMode ? "Done tagging" : "Tag untagged tasks"}
+          </button>
+        </div>
+        <datalist id="ledger-tags">
+          {#each app.allTags as tg (tg.id)}<option value={tg.name}></option>{/each}
+        </datalist>
         <div class="card list">
           {#each rows as t (t.id)}
-            <button type="button" class="row" style:background={rowTint(t)} onclick={() => app.selectTodo(t.id)}>
-              <span class="when">{rowWhen(t)}</span>
-              <span class="main">
+            <!-- the whole row opens the task; the inner button keeps it keyboard-reachable -->
+            <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+            <div class="row" style:background={rowTint(t)} onclick={(e) => onRowClick(e, t)}>
+              <button type="button" class="open" onclick={() => app.selectTodo(t.id)} title="Open the task">
+                <span class="when">{rowWhen(t)}</span>
                 <span class="ttl">{@html taskTitleHtml(t.title)}</span>
                 {#if t.notes}
                   <svg class="noteic" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Has notes"><title>Has notes</title><path d="M4 1.75h5.5L12.5 4.75v9.5H4z" /><path d="M9.25 1.75v3.25h3.25" /><path d="M6 8h4.5M6 10.75h4.5" /></svg>
                 {/if}
-                {#each t.tags as g (g.name)}
-                  <span class="tag" style={badgeStyle(g.color)}><i style:background={g.color}></i>{g.name}</span>
+              </button>
+              <!-- tags: edit right here; each change saves at once -->
+              <span class="tags">
+                {#each t.tags as g (g.id)}
+                  <span class="tag" style={badgeStyle(g.color)}>
+                    <i style:background={g.color}></i>{g.name}
+                    <button type="button" class="tagx" aria-label="Remove tag {g.name}" title="Remove" onclick={() => app.ledgerRemoveTag(t.id, g.id)}>×</button>
+                  </span>
                 {/each}
+                {#if tagging === t.id}
+                  <!-- svelte-ignore a11y_autofocus -->
+                  <input
+                    class="tagin"
+                    list="ledger-tags"
+                    placeholder="Tag…"
+                    aria-label="Add a tag to {t.title}"
+                    bind:value={tagValue}
+                    autofocus
+                    onkeydown={(e) => onTagKey(e, t)}
+                    oninput={(e) => onTagInput(e, t)}
+                    onblur={() => closeTagging(t)}
+                  />
+                {:else}
+                  <button type="button" class="tagadd" class:always={!t.tags.length && tagMode} onclick={() => openTagging(t.id)} title="Add a tag">＋ tag</button>
+                {/if}
               </span>
               {#if t.time}<span class="pill time">◷ {t.time}</span>{/if}
               {#if t.dur >= 7}<span class="pill slow">took {t.dur + 1} days</span>{/if}
               <span class="chev" aria-hidden="true">›</span>
-            </button>
+            </div>
           {:else}
             <p class="none">Nothing finished in this period.</p>
           {/each}
@@ -494,16 +577,25 @@
 {/if}
 
 <style>
+  /* Neutral surfaces on the app's own background; colour comes from the
+     theme accent (var(--accent), set by the sidebar tint). */
   .ledger {
-    --lg-bg: #f5f4f1; --lg-card: #ffffff; --lg-line: #e6e4df; --lg-row: #f0eee9; --lg-grid: #efede8;
-    --lg-text: #1f1f23; --lg-sub: #3d3d44; --lg-muted: #67676f; --lg-ink: #2b2b31; --lg-soft: #b9b6ae;
-    --lg-off: #e6e4df; --lg-seg: #e9e7e2; --lg-rust: #c2410c;
-    background: var(--lg-bg); color: var(--lg-text);
+    --lg-card: #ffffff; --lg-line: #e5e5e5; --lg-row: #f0f0f0; --lg-grid: #ededed;
+    --lg-text: #18181b; --lg-sub: #3f3f46; --lg-muted: #6b6b73; --lg-ink: #52525b; --lg-soft: #d4d4d8;
+    --lg-off: #e7e7ea; --lg-seg: #f0f0f2; --lg-rust: #c2410c;
+    color: var(--lg-text);
   }
   :global(.dark) .ledger {
-    --lg-bg: #171719; --lg-card: #1f1f22; --lg-line: #2e2e33; --lg-row: #29292d; --lg-grid: #26262a;
-    --lg-text: #ececef; --lg-sub: #c4c4cb; --lg-muted: #9a9aa3; --lg-ink: #e4e4e8; --lg-soft: #55555c;
-    --lg-off: #2e2e33; --lg-seg: #2a2a2e; --lg-rust: #f97316;
+    --lg-card: #1c1c1f; --lg-line: #2e2e33; --lg-row: #27272a; --lg-grid: #26262a;
+    --lg-text: #ececef; --lg-sub: #c4c4cb; --lg-muted: #9a9aa3; --lg-ink: #a1a1aa; --lg-soft: #3f3f46;
+    --lg-off: #2e2e33; --lg-seg: #27272a; --lg-rust: #f97316;
+  }
+  .ledger {
+    --lg-brick: var(--accent);
+    --lg-brick-off: color-mix(in srgb, var(--accent) 32%, var(--lg-card));
+    --lg-t2: color-mix(in srgb, var(--accent) 66%, var(--lg-text));
+    --lg-t3: color-mix(in srgb, var(--accent) 42%, var(--lg-text));
+    --lg-t4: color-mix(in srgb, var(--accent) 18%, var(--lg-text));
   }
   .eyebrow { font-size: 11px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: var(--accent); }
   .title { margin: 0; font-family: "Archivo", sans-serif; font-size: 40px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.05; }
@@ -573,7 +665,7 @@
   .ptitle { margin: 0; font-family: "Archivo", sans-serif; font-size: 26px; font-weight: 800; letter-spacing: -0.01em; }
   .datel { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--lg-muted); }
   .datel input { height: 32px; border: 1px solid var(--lg-line); border-radius: 8px; padding: 0 8px; font-size: 13px; color: var(--lg-text); background: var(--lg-card); color-scheme: light dark; }
-  .donebox { display: flex; flex-direction: column; justify-content: center; gap: 2px; min-width: 120px; padding: 14px 18px; border-radius: 12px; background: var(--lg-ink); color: var(--lg-bg); }
+  .donebox { display: flex; flex-direction: column; justify-content: center; gap: 2px; min-width: 120px; padding: 14px 18px; border-radius: 12px; background: var(--accent); color: #ffffff; }
   .donebox b { font-family: "Archivo", sans-serif; font-size: 40px; font-weight: 800; line-height: 1; }
   .donebox span { font-size: 12.5px; opacity: 0.8; }
   .summary { flex: 1 1 420px; display: flex; flex-direction: column; justify-content: center; gap: 10px; padding: 14px 18px; }
@@ -583,22 +675,42 @@
 
   .list { padding: 4px 8px; }
   .row {
-    display: flex; align-items: center; gap: 10px; width: 100%; min-width: 0; margin: 2px 0; padding: 11px 12px;
-    border: 0; border-bottom: 1px solid var(--lg-row); border-radius: 6px; color: inherit; text-align: left; transition: filter 0.12s;
+    display: flex; align-items: center; gap: 10px; width: 100%; min-width: 0; margin: 2px 0; padding: 6px 12px;
+    border-bottom: 1px solid var(--lg-row); border-radius: 6px; transition: filter 0.12s; cursor: pointer;
   }
-  .row:hover { filter: brightness(0.96); }
-  :global(.dark) .row:hover { filter: brightness(1.15); }
+  .row:hover { filter: brightness(0.97); }
+  :global(.dark) .row:hover { filter: brightness(1.12); }
+  .open {
+    flex: 0 1 auto; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 5px 0;
+    border: 0; background: transparent; color: inherit; text-align: left;
+  }
+  .row:hover .ttl { text-decoration: underline; text-decoration-color: var(--lg-soft); text-underline-offset: 3px; }
   .when { flex-shrink: 0; width: 72px; font-size: 12.5px; color: var(--lg-muted); }
-  .main { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 8px; }
+  .tags { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .tagx {
+    display: none; margin: 0 -3px 0 1px; width: 14px; height: 14px; padding: 0; border: 0; border-radius: 50%;
+    background: transparent; color: inherit; font-size: 12px; line-height: 1;
+  }
+  .tag:hover .tagx { display: inline-flex; align-items: center; justify-content: center; }
+  .tagx:hover { background: color-mix(in srgb, currentColor 18%, transparent); }
+  .tagadd {
+    height: 22px; padding: 0 8px; border-radius: 6px; border: 1px dashed var(--lg-line); background: transparent;
+    color: var(--lg-muted); font-size: 11.5px; font-weight: 600; opacity: 0; transition: opacity 0.12s;
+  }
+  .row:hover .tagadd, .tagadd:focus-visible, .tagadd.always { opacity: 1; }
+  .tagadd:hover { border-color: var(--accent); color: var(--accent); }
+  .tagin {
+    height: 24px; width: 130px; padding: 0 8px; border-radius: 6px; border: 1px solid var(--accent);
+    background: var(--lg-card); color: var(--lg-text); font-size: 12px; font-weight: 600; outline: none;
+  }
+  .btn.on { border-color: var(--accent); color: var(--accent); }
   .ttl { min-width: 0; font-size: 14px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .noteic { flex-shrink: 0; color: var(--lg-muted); }
   .tag { flex-shrink: 0; display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px; border-radius: 6px; border: 1px solid; font-size: 11.5px; font-weight: 700; letter-spacing: 0.02em; }
   .tag i { width: 6px; height: 6px; border-radius: 50%; }
   .pill { flex-shrink: 0; font-size: 11px; font-weight: 600; border-radius: 99px; padding: 2px 7px; }
-  .pill.time { color: #4338ca; background: #eef0fd; }
-  .pill.slow { color: #9a3412; background: #ffedd5; }
-  :global(.dark) .pill.time { color: #c7d2fe; background: rgba(99, 102, 241, 0.2); }
-  :global(.dark) .pill.slow { color: #fdba74; background: rgba(234, 88, 12, 0.2); }
+  .pill.time { color: color-mix(in srgb, var(--accent) 70%, var(--lg-text)); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+  .pill.slow { color: var(--lg-card); background: var(--lg-t4); }
   .chev { flex-shrink: 0; color: var(--lg-soft); font-size: 15px; }
   .none { margin: 0; padding: 22px 0; text-align: center; font-size: 13.5px; color: var(--lg-muted); }
 

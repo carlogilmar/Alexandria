@@ -4,7 +4,7 @@
 import type { LedgerData } from "$lib/ipc";
 import { fmtWork, parseSqlUtc, tagColor } from "$lib/tasktime";
 
-export type LedgerTag = { name: string; color: string };
+export type LedgerTag = { id: number; name: string; color: string };
 export type LTask = {
   id: number;
   title: string;
@@ -68,7 +68,7 @@ export function buildModel(data: LedgerData, now = new Date()): LedgerModel {
   const tagsOf = new Map<number, LedgerTag[]>();
   for (const t of data.tags) {
     const list = tagsOf.get(t.todoId) ?? [];
-    list.push({ name: t.name, color: tagColor({ id: t.id, color: t.color }) });
+    list.push({ id: t.id, name: t.name, color: tagColor({ id: t.id, color: t.color }) });
     tagsOf.set(t.todoId, list);
   }
 

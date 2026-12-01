@@ -2297,6 +2297,42 @@ class AppStore {
     this.ledgerStale = true;
   }
 
+  // Inline tag edits from the Ledger's list. They patch the loaded ledger in
+  // place (no refetch, so the chart doesn't rebuild) and persist.
+  async ledgerAddTag(todoId: number, name: string) {
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    try {
+      const tag = await addTagToTodo(todoId, trimmed);
+      if (this.ledger && !this.ledger.tags.some((t) => t.todoId === todoId && t.id === tag.id)) {
+        this.ledger = {
+          ...this.ledger,
+          tags: [...this.ledger.tags, { todoId, id: tag.id, name: tag.name, color: tag.color }],
+        };
+      }
+      this.allTags = await listTags();
+      if (this.selected) await this.loadTodoTags(this.selected.id);
+    } catch (e) {
+      this.setFlash(String(e));
+    }
+  }
+
+  async ledgerRemoveTag(todoId: number, tagId: number) {
+    if (this.ledger) {
+      this.ledger = {
+        ...this.ledger,
+        tags: this.ledger.tags.filter((t) => !(t.todoId === todoId && t.id === tagId)),
+      };
+    }
+    try {
+      await removeTagFromTodo(todoId, tagId);
+      if (this.selected) await this.loadTodoTags(this.selected.id);
+    } catch (e) {
+      this.setFlash(String(e));
+      this.invalidateLedger();
+    }
+  }
+
   async loadLedger() {
     this.ledgerLoading = true;
     this.ledgerStale = false;
