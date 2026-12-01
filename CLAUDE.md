@@ -70,6 +70,8 @@ src/
       AtlasView / AtlasPanel.svelte  # "The Atlas" — hexagon map of notes/blueprints/
                                      #   boards + right panel (Sprint 80)
       CloseConfirm.svelte            # ⌘W / window-close confirmation (Sprint 80)
+      LedgerView.svelte              # "The Ledger" — finished work as bricks per
+                                     #   week + a period list (Sprint 81)
       MapTextNode / MapCommentNode / MapTitleNode  # decorative canvas nodes,
                                      #   now used ONLY by Blueprints (the
                                      #   Alexandria map was removed, Sprint 40)
@@ -86,6 +88,7 @@ src/
       app.svelte.ts                  # SINGLE AppStore class — view + data + actions
       theme.svelte.ts                # light/dark/system
     atlas/hexgrid.ts                 # Atlas honeycomb geometry (pure, no DOM)
+    ledger.ts                        # Ledger data shaping + thread suggestions (pure)
     ipc.ts                           # all types + Tauri `invoke` wrappers
                                      # (garden.ts removed in Sprint 46)
   routes/
@@ -128,7 +131,7 @@ destination, add a string to the union, add a `route` case, add a
 sidebar button.
 
 Current view values: `home · list · note · index ·
-mirror · feedback · feedback-board · activity · dashboard · planner · hub ·
+mirror · feedback · feedback-board · activity · ledger · planner · hub ·
 blueprints · blueprint · passwords · atlas`.
 
 UI labels diverge from internal names where renames happened — the
@@ -149,7 +152,7 @@ source of truth is `handleKeydown` in `routes/+page.svelte` and `HelpModal`):
 | ⌘6 | Focus mode / screensaver |
 | ⌘7 | Split view |
 | ⌘8 | Random sidebar theme |
-| ⌘9 | Dashboard (`dashboard`) |
+| ⌘9 | The Ledger (`ledger`) |
 | ⌘0 | Week planner (`planner`) |
 | ⌘\\ | Show / hide the sidebar (Sprint 79) |
 | ⌘K | Command palette · `?` help · Esc dismiss |
@@ -305,9 +308,10 @@ numbered, applied at startup. To add one:
   elapsed into the accumulator on pause/done); `completed` is kept as a live
   MIRROR of `status='done'` so all legacy surfaces are untouched. `tags.color`
   is auto-assigned from a palette; `list_todo_tags(listId)` fetches a list's tag
-  links in one query. The **Dashboard** (Sprint 70, view `dashboard`, ⌘9) reads
-  this via read-only `get_dashboard(from,to)` (`commands/search.rs`) — no table
-  of its own.
+  links in one query. **The Ledger** (Sprint 81, view `ledger`, ⌘9; replaced the
+  Sprint 70 Dashboard) reads all of it via read-only `get_ledger()`
+  (`commands/search.rs`): every daily-list task + finished backlog tasks, with
+  `has_notes` and tag links — no table of its own.
 - `workflows` + `workflow_steps`: REMOVED in Sprint 50 (migration `0026`
   drops both). The workflow entity is gone — replaced by a ```workflow
   markdown block (numbered step chain; `renderWorkflow` in markdownit.ts).
@@ -451,7 +455,30 @@ numbered, applied at startup. To add one:
 4. Don't launch the app. The author runs `pnpm tauri dev` and checks
    that migrations apply and that the change works (see "When developing").
 
-Last updated: end of Sprint 80 (THE ATLAS + a ⌘W guard. (1) ATLAS (view `atlas`, an Atlas pill in TopNav
+Last updated: end of Sprint 81 (THE LEDGER replaced the Dashboard + full-width views. (1) LEDGER (view
+`ledger`, ⌘9, stacked-bricks TopNav icon, ⌘K): accountability, "make work visible" — built only on what every
+task always has (added / finished / open); tags (13%) and tracked time (12%) are extras, never required (why
+the Dashboard failed). Mocked up over several rounds on a Design canvas (a per-day done wall was rejected as
+too close to the Planner; Bricks chosen over Lifelines / Swarm), ending on the author's real data. CHART: one
+brick per finished task stacked on its finish WEEK, count on top, open tasks = hollow pulsing bricks on their
+list's week; a year-wide scroller that opens at today (right edge), month/year labels, dashed Today line +
+ping, a Today button (scroll back, this week, clear filter); hover card (title, finish day, took, time, notes);
+click a brick or row → the existing task window (`app.selectTodo`); click a column → that week. COLOUR BY
+(chart + list, localStorage `ledgerColorBy`): Time taken (default: same-day plain, 2d sand, 3–7d amber, 8+d
+rust — colour marks exceptions), Thread, None; out-of-period bricks fade. THREADS = names repeated in titles
+(free tags): `suggestThreads` in `$lib/ledger.ts` (stopwords + ticket prefixes skipped, 3+ titles), whole-word
+`threadRegex`; detection can't tell projects from generic words, so chips have × to hide and ＋ Thread to add
+(localStorage `ledgerThreads`, max 6); click filters chart + list. PERIOD: Week · Month · Period (From/To) with
+‹ ›, a done count, one plain summary sentence, small per-day / per-week / per-month counters. LIST: one column,
+date · title (+ inline code badges) · notes icon · bold multi-tag badges · tracked time · "took N days" (8+);
+rows tinted by Colour by. Animations (rise wave, breathe, ping, gliding band) are reduced-motion safe; light +
+dark via `.ledger` CSS vars. Backend: `get_ledger()` (models `LedgerTask`/`LedgerData`, 1 test, NO migration);
+store `ledger`/`ledgerStale`/`loadLedger`/`invalidateLedger` (replaces `invalidateDashboard`). REMOVED
+`DashboardView.svelte`, `$lib/bubblefield.ts`, `get_dashboard` + models + test, the `dashboard` view. (2) WIDE
+VIEWS: Atlas, Ledger and Mirror hide the sidebar on entry and restore it on exit if it was showing (moving
+between them keeps it hidden; ⌘\ still toggles) — one `WIDE_VIEWS` `$effect` in `routes/+page.svelte`. 99 cargo
+tests + svelte-check + build pass. See documentation/SPRINT81.md.
+— earlier: Sprint 80 (THE ATLAS + a ⌘W guard. (1) ATLAS (view `atlas`, an Atlas pill in TopNav
 PRIMARY + palette, no ⌘-digit): a hexagon INFOGRAPHIC map of notes, blueprints and boards (tasks/lists excluded
 as ephemeral), chosen after 4 mockup rounds + an HTML prototype ("The Pattern of My Life" look). One map,
 infinite vertical scroll + zoom (⌘/ctrl+wheel zoom, plain wheel pans; log-eased `flyTo`; camera persisted to
@@ -470,8 +497,13 @@ cell. Optimistic store slice (`atlasTry` reloads on error). Migrations `0035_atl
 "Close window" → `destroy()`, capability `core:window:allow-destroy`). (3) MIRROR: a voice orb now PLAYS in place
 (click toggles; ring fills clockwise; unheard ones breathe; a bottom now-playing bar with seek, time, "Open list →"
 and ✕) instead of opening its list, and hovering a list bar shows that day's check-in SELFIE in the tooltip
-(MirrorView only, no backend). 99 cargo tests + svelte-check + build
-pass; pinch-zoom, drag feel, shimmer perf and the migrations need a live run. See documentation/SPRINT80.md.
+(MirrorView only, no backend). (4) ATLAS later rounds: Shift-click / Shift-drag box / ⌘A MULTI-SELECTION
+(group move keeps the snapped offset for texts; selection bar; Shift-drag no longer moves a cluster — "Select
+its cluster" button instead; pointer cursor while Shift is held), a floating name card while the panel is
+collapsed, the panel starts collapsed, a fixed-height Reading section, no popup on place/move, one-line headers
+(Shift+Enter breaks), FIND ON MAP (⌘F) replaced the Tour. (5) The check-in lightbox shows a sliding row of 20
+thumbnails + date + "N of M". 99 cargo tests + svelte-check + build pass; pinch-zoom, drag feel, shimmer perf and
+the migrations need a live run. See documentation/SPRINT80.md.
 — earlier: Sprint 79 (Blueprint cards + slides in markdown · planner/sidebar polish · week badge.
 (1) `{{blueprint N}}` on its own line → a blueprint PREVIEW CARD (option A of a Design-canvas mockup):
 `addBoardEmbeds` now also matches `blueprint` and emits a `.md-bpref` placeholder; `hydrateBlueprintRefs`

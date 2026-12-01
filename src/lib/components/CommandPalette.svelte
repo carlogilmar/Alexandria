@@ -35,7 +35,7 @@
     { key: "go-mirror", group: "Go to", label: "The Mirror", sub: "A data-portrait of your whole library", hint: "⌘3", run: () => app.openMirror() },
     { key: "go-feedback", group: "Go to", label: "Feedback", sub: "Kanban boards", run: () => app.openFeedback() },
     { key: "go-activity", group: "Go to", label: "Activity", sub: "Your camera check-ins", hint: "⌘4", run: () => app.openActivity() },
-    { key: "go-dashboard", group: "Go to", label: "Dashboard", sub: "Task performance over a period", hint: "⌘9", run: () => app.openDashboard() },
+    { key: "go-ledger", group: "Go to", label: "The Ledger", sub: "Your finished work, week by week", hint: "⌘9", run: () => app.openLedger() },
     { key: "go-planner", group: "Go to", label: "Week planner", sub: "Plan tasks across the week (Mon–Fri) + backlog", hint: "⌘0", run: () => app.openPlanner() },
     { key: "go-hub", group: "Go to", label: "The Hub", sub: "Your editable knowledge index (hero + tabs)", run: () => app.openHub() },
     { key: "go-atlas", group: "Go to", label: "The Atlas", sub: "A hexagon map of your notes, blueprints and boards", run: () => app.openAtlas() },

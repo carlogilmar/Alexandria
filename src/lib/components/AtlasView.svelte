@@ -827,10 +827,6 @@
 
   // ---------- mount ----------
   onMount(() => {
-    // The Atlas wants the whole width: hide the sidebar while it's open, and
-    // bring it back on the way out if we were the ones who hid it.
-    const hadSidebar = !app.sidebarCollapsed;
-    app.sidebarCollapsed = true;
     let savedCam = false;
     try {
       const raw = localStorage.getItem("atlasCam");
@@ -849,7 +845,6 @@
     needFit = !savedCam;
     return () => {
       ro.disconnect(); mapEl?.removeEventListener("wheel", wheel); stopFlight();
-      if (hadSidebar) app.sidebarCollapsed = false;
     };
   });
   // once the data is in: play the entrance and, on a first visit, frame it

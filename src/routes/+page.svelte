@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import { fade } from "svelte/transition";
   import { app } from "$lib/stores/app.svelte";
   import { theme } from "$lib/stores/theme.svelte";
@@ -14,7 +14,7 @@
   import AtlasView from "$lib/components/AtlasView.svelte";
   import FeedbackBoardView from "$lib/components/FeedbackBoardView.svelte";
   import ActivityView from "$lib/components/ActivityView.svelte";
-  import DashboardView from "$lib/components/DashboardView.svelte";
+  import LedgerView from "$lib/components/LedgerView.svelte";
   import PlannerView from "$lib/components/PlannerView.svelte";
   import HubView from "$lib/components/HubView.svelte";
   import BlueprintView from "$lib/components/BlueprintView.svelte";
@@ -77,7 +77,7 @@
     feedback: "Library",
     "feedback-board": "Feedback",
     activity: "Activity",
-    dashboard: "Dashboard",
+    ledger: "The Ledger",
     planner: "Planner",
     hub: "The Hub",
     atlas: "The Atlas",
@@ -97,6 +97,26 @@
     const { getCurrentWindow } = await import("@tauri-apps/api/window");
     await getCurrentWindow().destroy();
   }
+
+  // The visual views want the whole width: entering one hides the sidebar,
+  // leaving them brings it back if it was showing. Moving between them keeps
+  // it hidden, and ⌘\ still toggles it while you're there.
+  const WIDE_VIEWS = new Set(["atlas", "ledger", "mirror"]);
+  let wasWide = false;
+  let restoreSidebar = false;
+  $effect(() => {
+    const wide = WIDE_VIEWS.has(app.view);
+    untrack(() => {
+      if (wide && !wasWide) {
+        restoreSidebar = !app.sidebarCollapsed;
+        app.sidebarCollapsed = true;
+      } else if (!wide && wasWide) {
+        if (restoreSidebar) app.sidebarCollapsed = false;
+        restoreSidebar = false;
+      }
+      wasWide = wide;
+    });
+  });
 
   onMount(() => {
     theme.init();
@@ -204,9 +224,9 @@
         e.preventDefault();
         theme.randomSidebarTint();
         break;
-      case "9": // Dashboard
+      case "9": // The Ledger
         e.preventDefault();
-        app.openDashboard();
+        app.openLedger();
         break;
       case "0": // Week planner
         e.preventDefault();
@@ -310,8 +330,8 @@
       <FeedbackBoardView />
     {:else if app.view === "activity"}
       <ActivityView />
-    {:else if app.view === "dashboard"}
-      <DashboardView />
+    {:else if app.view === "ledger"}
+      <LedgerView />
     {:else if app.view === "planner"}
       <PlannerView />
     {:else if app.view === "hub"}

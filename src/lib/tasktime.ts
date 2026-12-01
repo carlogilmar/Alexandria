@@ -74,7 +74,7 @@ export function tagColor(tag: Pick<Tag, "id" | "color">): string {
 }
 
 // Render a task title with inline `code` segments as accent badges, for the
-// read-only surfaces (list rows, Home, dashboard). Everything is escaped; only
+// read-only surfaces (list rows, Home, Ledger). Everything is escaped; only
 // backtick-wrapped runs become badge spans. Returns HTML for {@html}.
 export function taskTitleHtml(text: string): string {
   const esc = (s: string) =>

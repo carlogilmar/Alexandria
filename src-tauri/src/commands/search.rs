@@ -1,6 +1,6 @@
 use crate::commands::AppState;
 use crate::db::models::{
-    ActivityDay, DashboardData, DashboardTask, DayStats, MirrorData, MirrorList, MirrorPoint,
+    ActivityDay, DayStats, LedgerData, LedgerTask, MirrorData, MirrorList, MirrorPoint,
     Stats, Todo, TodoHit, TodoTag, WeekData, WeekListInfo,
 };
 use crate::error::AppResult;
@@ -269,57 +269,45 @@ pub async fn get_mirror(state: State<'_, AppState>) -> AppResult<MirrorData> {
     mirror(&state.pool).await
 }
 
-// ---------- Dashboard (Sprint 70) ----------
+// ---------- The Ledger (Sprint 81; replaced the Sprint 70 Dashboard) ----------
 
-// Every task whose owning (non-backlog) list falls in [from, to], OR that was
-// completed in that window — so the frontend can bucket by either "list date"
-// or "completed date". Backlog tasks (date = '') only appear via completion.
-pub(crate) async fn dashboard(
-    pool: &SqlitePool,
-    from: &str,
-    to: &str,
-) -> AppResult<DashboardData> {
-    let tasks = sqlx::query_as::<_, DashboardTask>(
-        "SELECT td.id, td.text, td.status, td.completed, td.work_seconds,
-                td.created_at, td.completed_at, l.date AS list_date
+// Every task on a daily (non-backlog) list, open or done, plus backlog tasks
+// that were finished: finished work counts wherever it lived. Open backlog
+// tasks stay out (they were never scheduled). All of it in one call; the view
+// groups by week client-side.
+const LEDGER_SCOPE: &str = "(l.is_backlog = 0 OR td.status = 'done')";
+
+pub(crate) async fn ledger(pool: &SqlitePool) -> AppResult<LedgerData> {
+    let tasks = sqlx::query_as::<_, LedgerTask>(&format!(
+        "SELECT td.id, td.text, td.status, td.work_seconds, td.created_at, td.completed_at,
+                l.date AS list_date,
+                (td.notes IS NOT NULL AND trim(td.notes) <> '') AS has_notes
            FROM todos td
            JOIN lists l ON l.id = td.list_id
-          WHERE (l.is_backlog = 0 AND l.date >= ?1 AND l.date <= ?2)
-             OR (td.completed_at IS NOT NULL
-                 AND date(td.completed_at) >= ?1 AND date(td.completed_at) <= ?2)
-          ORDER BY td.created_at ASC",
-    )
-    .bind(from)
-    .bind(to)
+          WHERE {LEDGER_SCOPE}
+          ORDER BY td.created_at ASC"
+    ))
     .fetch_all(pool)
     .await?;
 
-    let tags = sqlx::query_as::<_, TodoTag>(
+    let tags = sqlx::query_as::<_, TodoTag>(&format!(
         "SELECT tt.todo_id AS todo_id, t.id AS id, t.name AS name, t.color AS color
            FROM todo_tags tt
            JOIN tags  t  ON t.id = tt.tag_id
            JOIN todos td ON td.id = tt.todo_id
            JOIN lists l  ON l.id = td.list_id
-          WHERE (l.is_backlog = 0 AND l.date >= ?1 AND l.date <= ?2)
-             OR (td.completed_at IS NOT NULL
-                 AND date(td.completed_at) >= ?1 AND date(td.completed_at) <= ?2)
-          ORDER BY t.name ASC",
-    )
-    .bind(from)
-    .bind(to)
+          WHERE {LEDGER_SCOPE}
+          ORDER BY t.name ASC"
+    ))
     .fetch_all(pool)
     .await?;
 
-    Ok(DashboardData { tasks, tags })
+    Ok(LedgerData { tasks, tags })
 }
 
 #[tauri::command]
-pub async fn get_dashboard(
-    state: State<'_, AppState>,
-    from: String,
-    to: String,
-) -> AppResult<DashboardData> {
-    dashboard(&state.pool, &from, &to).await
+pub async fn get_ledger(state: State<'_, AppState>) -> AppResult<LedgerData> {
+    ledger(&state.pool).await
 }
 
 // ---------- Week planner (Sprint 74) ----------
@@ -409,26 +397,25 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn dashboard_returns_tasks_in_range_by_list_or_completion() {
+    async fn ledger_has_daily_tasks_and_finished_backlog_only() {
         let pool = test_pool().await;
-        // In-range list (by date).
-        let l1 = lists::create(&pool, "in", "2026-05-10").await.unwrap();
-        let a = todos::create(&pool, l1.id, "in-range").await.unwrap();
+        let l = lists::create(&pool, "Mon", "2026-05-11").await.unwrap();
+        let a = todos::create(&pool, l.id, "daily open").await.unwrap();
         crate::commands::tags::add_to_todo(&pool, a.id, "work").await.unwrap();
-        // Out-of-range list, but a task completed inside the window.
-        let l2 = lists::create(&pool, "old", "2026-01-01").await.unwrap();
-        let b = todos::create(&pool, l2.id, "old but done in range").await.unwrap();
-        sqlx::query("UPDATE todos SET status='done', completed=1, completed_at='2026-05-11 09:00:00' WHERE id=?1")
-            .bind(b.id).execute(&pool).await.unwrap();
-        // Fully out of range.
-        let l3 = lists::create(&pool, "far", "2025-12-01").await.unwrap();
-        todos::create(&pool, l3.id, "far away").await.unwrap();
+        sqlx::query("UPDATE todos SET notes = 'some notes' WHERE id = ?1")
+            .bind(a.id).execute(&pool).await.unwrap();
+        let bl = lists::backlog(&pool).await.unwrap();
+        todos::create(&pool, bl.id, "someday").await.unwrap();
+        let done = todos::create(&pool, bl.id, "backlog, finished").await.unwrap();
+        todos::set_status(&pool, done.id, "done").await.unwrap();
 
-        let data = dashboard(&pool, "2026-05-01", "2026-05-31").await.unwrap();
-        let ids: Vec<i64> = data.tasks.iter().map(|t| t.id).collect();
-        assert!(ids.contains(&a.id), "in-range list task present");
-        assert!(ids.contains(&b.id), "task completed in range present");
-        assert_eq!(data.tasks.len(), 2, "the far task is excluded");
+        let data = ledger(&pool).await.unwrap();
+        let texts: Vec<&str> = data.tasks.iter().map(|t| t.text.as_str()).collect();
+        assert!(texts.contains(&"daily open"));
+        assert!(texts.contains(&"backlog, finished"), "finished backlog work counts");
+        assert!(!texts.contains(&"someday"), "open backlog tasks stay out");
+        let a_row = data.tasks.iter().find(|t| t.id == a.id).unwrap();
+        assert!(a_row.has_notes);
         assert!(data.tags.iter().any(|t| t.todo_id == a.id && t.name == "work"));
     }
 

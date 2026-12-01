@@ -73,7 +73,8 @@ chore.
   - **Colour groups:** counts, rename, palette, the active group, and a
     spotlight on hover.
   - **To place**, with a filter.
-  - The panel collapses, and the setting is remembered.
+  - The panel collapses. It starts collapsed on every visit (see the later
+    round below).
 - **Fitting into the shell:** there's no second toolbar. The Atlas tools float
   in a pill at the canvas's top-left, and the TopNav row keeps back, the section
   label and ⌘K.
@@ -84,8 +85,8 @@ chore.
   me**, which lays each kind out as its own band with its own group.
 - **Experience:**
   - An entrance animation: hexagons pop in row by row and headers rise.
-  - A **Tour** that flies section by section, one stop per header, and dims the
-    rest.
+  - A **Tour** that flew section by section, one stop per header. Removed in
+    a later round (below): the author found it unnecessary.
   - A group spotlight.
   - A bounce and a ripple when something docks.
   - Shimmer on highlighted hexagons.
@@ -110,6 +111,54 @@ chore.
 - **Delete key.** Delete or Backspace with a hexagon selected takes it off the
   map, back to To place. The entity itself is never deleted. With a text
   selected, it deletes the text. The keys are ignored while typing.
+
+## Later rounds from daily use
+
+- **Multiple selection, as in Blueprints.** Shift + click adds or removes a
+  hexagon, header or short note; Shift + drag on empty space draws a selection
+  box (adds to what's selected); ⌘A selects everything; Esc or a plain click on
+  empty space clears it.
+  - Dragging any selected item moves the whole selection. Hexagons keep their
+    shape and snap (`shiftCluster`); headers and notes move by the same
+    *snapped* offset, so they stay aligned with the hexagons. A red dashed
+    preview means something is in the way, and nothing moves.
+  - A selection bar (top centre) for 2+ items: Highlight all, move all into a
+    group, Take off map (also the Delete key: hexagons go back to To place,
+    texts are deleted), and clear.
+  - State: `multi: Set<string>` (hex keys + `t:<id>` for texts) used only for
+    2+ items; a single item stays in `selectedKey` / `selectedText`, so the
+    popover and the resize grip keep working. An `$effect` clears `multi`
+    whenever a single selection is made elsewhere.
+  - **Shift used to mean "drag the whole cluster".** It now means selecting,
+    so the popover gained **Select its cluster (N)** instead.
+  - Holding Shift shows the pointing-finger cursor over the whole map.
+- **The sidebar hides itself** while the Atlas is open and comes back on the
+  way out if it was showing. Later generalised to the Ledger and the Mirror
+  (Sprint 81).
+- **A floating Reading card** shows the hovered (or selected) item's name,
+  kind and group while the panel is collapsed. The panel now **starts
+  collapsed** on every visit (its old localStorage memory was removed).
+- **The Reading section has a fixed height**, and titles stop at three lines.
+  Long titles used to make the sticky section grow and cover the panel.
+- **The hexagon popup no longer opens by itself.** Placing, moving or swapping a
+  hexagon used to select it, which opened the popup and got in the way. Now
+  only a plain click opens it, and starting a drag closes it.
+- **Headers stay on one line.** h1 / h2 use `white-space: pre` with no width,
+  so they never wrap on their own; Shift + Enter breaks a line by hand. Short
+  notes still wrap.
+- **Find on map replaced the Tour.** A search box in the tools pill (⌘F)
+  matches hexagon titles and header / note text. Matches stay bright and the
+  rest dims; after a short pause it flies to the first match, Enter / Shift +
+  Enter steps through them ("2 of 5"), Esc clears. The current match gets an
+  accent outline and its name shows in Reading or the floating card.
+
+## Also in this sprint: the selfie viewer
+
+With 70+ camera check-ins, the lightbox's thumbnail strip wrapped into many
+rows of animated GIFs. `CheckinLightbox.svelte` now shows one row of 20 that
+follows the current selfie (centred, stopping at the ends), with ‹ › buttons,
+← → / Home / End, and a caption with the selfie's date and "12 of 72". The
+lightbox is shared, so the Planner, daily lists and Focus mode get it too.
 
 ## Also in this sprint: a ⌘W guard
 
@@ -166,6 +215,9 @@ detach; texts including size).
 - How dragging and docking feel.
 - Shimmer performance with many highlights.
 - The resize grip and the Delete key.
+- Atlas: Shift selection and group moves, Find on map (⌘F), the floating name
+  card, the one-line headers.
+- The selfie strip on a narrow window (20 thumbnails are about 800 px wide).
 - Mirror: voice playback, the selfie GIF animating in the tooltip, and the
   tooltip fitting when hovering a bar near the top.
 - Migrations `0035` and `0036` on the real DB. Quit the installed app first,

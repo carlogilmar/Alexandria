@@ -72,13 +72,14 @@
       active: (v) => v === "activity",
     },
     {
-      key: "dashboard",
-      title: "Dashboard",
+      key: "ledger",
+      title: "The Ledger",
       sc: "⌘9",
       hue: 250,
-      d: "M3 12a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 01-1 1H4a1 1 0 01-1-1v-4zm5-5a1 1 0 011-1h2a1 1 0 011 1v9a1 1 0 01-1 1H9a1 1 0 01-1-1V7zm5-3a1 1 0 011-1h2a1 1 0 011 1v12a1 1 0 01-1 1h-2a1 1 0 01-1-1V4z",
-      go: () => app.openDashboard(),
-      active: (v) => v === "dashboard",
+      // stacked bricks: three weeks of finished work
+      d: "M3 14h4v3H3zm0-4h4v3H3zm5 4h4v3H8zm0-4h4v3H8zm0-4h4v3H8zm5 8h4v3h-4zm0-4h4v3h-4zm0-4h4v3h-4zm0-4h4v3h-4z",
+      go: () => app.openLedger(),
+      active: (v) => v === "ledger",
     },
     {
       key: "passwords",

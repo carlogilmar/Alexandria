@@ -56,7 +56,7 @@ import {
   type VoiceNote,
   tagsForTodo,
   listTodoTags,
-  getDashboard,
+  getLedger,
   getWeek,
   listHubPages,
   createHubPage,
@@ -140,7 +140,7 @@ import {
   type Tag,
   type Todo,
   type TodoStatus,
-  type DashboardData,
+  type LedgerData,
   type WeekData,
   type HubPage,
   type HubMeta,
@@ -209,7 +209,7 @@ type NavLoc =
         | "mirror"
         | "feedback"
         | "activity"
-        | "dashboard"
+        | "ledger"
         | "planner"
         | "hub"
         | "atlas"
@@ -227,7 +227,7 @@ class AppStore {
     | "feedback"
     | "feedback-board"
     | "activity"
-    | "dashboard"
+    | "ledger"
     | "planner"
     | "hub"
     | "atlas"
@@ -315,7 +315,7 @@ class AppStore {
 
   selectedTodoId = $state<number | null>(null);
   // The full Todo shown in the detail modal. Set by selectTodo (from the open
-  // list, or fetched by id when opened from the Dashboard where no list is
+  // list, or fetched by id when opened from the Ledger where no list is
   // loaded). The Inspector renders whenever this is non-null, on any view.
   detailTodo = $state<Todo | null>(null);
   selectedTodoTags = $state<Tag[]>([]);
@@ -455,7 +455,7 @@ class AppStore {
       case "mirror":
       case "feedback":
       case "activity":
-      case "dashboard":
+      case "ledger":
       case "planner":
       case "hub":
       case "atlas":
@@ -523,8 +523,8 @@ class AppStore {
         case "activity":
           await this.openActivity();
           break;
-        case "dashboard":
-          await this.openDashboard();
+        case "ledger":
+          await this.openLedger();
           break;
         case "planner":
           await this.openPlanner();
@@ -1617,8 +1617,8 @@ class AppStore {
     void this.refreshWeekBadge();
     // The Mirror's terrain depends on lists/tasks — refetch next open.
     this.invalidateMirror();
-    // The Dashboard's aggregates depend on tasks too — mark it stale.
-    this.invalidateDashboard();
+    // The Ledger depends on tasks too — mark it stale.
+    this.invalidateLedger();
   }
 
   // ---- Backlog (Sprint 29) ----
@@ -1688,7 +1688,7 @@ class AppStore {
 
   // Open (or close, with null) the task detail modal. Resolves the full Todo
   // from the open list when present, else fetches it by id — so the modal opens
-  // from the Dashboard (where no list is loaded) as well as the list view.
+  // from the Ledger (where no list is loaded) as well as the list view.
   async selectTodo(id: number | null) {
     this.selectedTodoId = id;
     if (id === null) {
@@ -1749,10 +1749,10 @@ class AppStore {
 
   // Keep the list view's per-row tag badges in sync after an edit in the
   // detail modal (the modal edits `selectedTodoTags`; the rows read `todoTags`).
-  // Also mark the dashboard stale so its tag aggregates refresh.
+  // Also mark the Ledger stale so its tag badges refresh.
   private async reloadOpenListTags() {
     if (this.selected) await this.loadTodoTags(this.selected.id);
-    this.invalidateDashboard();
+    this.invalidateLedger();
   }
 
   async newList(title?: string, date?: string) {
@@ -2275,18 +2275,17 @@ class AppStore {
     await this.refreshCheckins();
   }
 
-  // ---- Dashboard (Sprint 70) ----
+  // ---- The Ledger (Sprint 81; replaced the Sprint 70 Dashboard) ----
 
-  // The fetched window covers the current range AND one equal-length window
-  // before it, so the view can compute previous-period deltas from one call.
-  dashboard = $state<DashboardData | null>(null);
-  dashboardLoading = $state(false);
-  dashboardFetchedFrom = $state<string>("");
-  dashboardFetchedTo = $state<string>("");
+  // Every task, loaded in one call; LedgerView groups by week client-side.
+  // `ledgerStale` flips on any task/tag mutation so an open Ledger refetches.
+  ledger = $state<LedgerData | null>(null);
+  ledgerLoading = $state(false);
+  ledgerStale = $state(true);
 
-  async openDashboard() {
+  async openLedger() {
     this.recordNav();
-    this.view = "dashboard";
+    this.view = "ledger";
     this.selected = null;
     this.todos = [];
     this.selectedTodoId = null;
@@ -2294,26 +2293,19 @@ class AppStore {
     this.selectedNote = null;
   }
 
-  // Mark the fetched window stale so the open (or next-opened) dashboard
-  // refetches — the view's $effect reloads when the stored window no longer
-  // matches its computed one. Called on any task/tag mutation.
-  invalidateDashboard() {
-    this.dashboardFetchedFrom = "";
-    this.dashboardFetchedTo = "";
+  invalidateLedger() {
+    this.ledgerStale = true;
   }
 
-  // Fetch tasks covering [fetchFrom, to] in one call (the view passes a padded
-  // `fetchFrom` so the previous period is included for deltas).
-  async loadDashboard(fetchFrom: string, to: string) {
-    this.dashboardLoading = true;
+  async loadLedger() {
+    this.ledgerLoading = true;
+    this.ledgerStale = false;
     try {
-      this.dashboard = await getDashboard(fetchFrom, to);
-      this.dashboardFetchedFrom = fetchFrom;
-      this.dashboardFetchedTo = to;
+      this.ledger = await getLedger();
     } catch (e) {
       this.error = String(e);
     } finally {
-      this.dashboardLoading = false;
+      this.ledgerLoading = false;
     }
   }
 

@@ -15,7 +15,7 @@
         { keys: "⌘ 6", label: "Screensaver — Focus mode" },
         { keys: "⌘ 7", label: "Split view — reference pane" },
         { keys: "⌘ 8", label: "Random sidebar theme" },
-        { keys: "⌘ 9", label: "Dashboard — task performance" },
+        { keys: "⌘ 9", label: "The Ledger — your work, week by week" },
         { keys: "⌘ 0", label: "Week planner — plan Mon–Fri + backlog" },
       ],
     },

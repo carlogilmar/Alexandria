@@ -59,19 +59,20 @@ export type TodoTag = {
   color: string | null;
 };
 
-// Dashboard (Sprint 70).
-export type DashboardTask = {
+// The Ledger (Sprint 81; replaced the Sprint 70 Dashboard). Every daily-list
+// task + finished backlog tasks; `listDate` is '' for the backlog.
+export type LedgerTask = {
   id: number;
   text: string;
   status: TodoStatus;
-  completed: boolean;
   workSeconds: number;
   createdAt: string;
   completedAt: string | null;
   listDate: string;
+  hasNotes: boolean;
 };
-export type DashboardData = {
-  tasks: DashboardTask[];
+export type LedgerData = {
+  tasks: LedgerTask[];
   tags: TodoTag[];
 };
 
@@ -279,8 +280,7 @@ export const getDailyStats = (from: string | null, to: string | null) =>
   invoke<DayStats[]>("get_daily_stats", { from, to });
 export const getActivityStats = () =>
   invoke<ActivityDay[]>("get_activity_stats");
-export const getDashboard = (from: string, to: string) =>
-  invoke<DashboardData>("get_dashboard", { from, to });
+export const getLedger = () => invoke<LedgerData>("get_ledger");
 export const getWeek = (from: string, to: string) =>
   invoke<WeekData>("get_week", { from, to });
 

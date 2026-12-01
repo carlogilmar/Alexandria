@@ -75,26 +75,26 @@ pub struct TodoTag {
     pub color: Option<String>,
 }
 
-// One task in the dashboard's date window, with its owning list's date so the
-// frontend can bucket by "list date" or "completed date" (Sprint 70).
+// One task for The Ledger (Sprint 81, replaced the Dashboard): every daily-list
+// task plus finished backlog tasks. `list_date` is '' for the backlog.
 #[derive(Debug, Clone, Serialize, FromRow)]
 #[serde(rename_all = "camelCase")]
-pub struct DashboardTask {
+pub struct LedgerTask {
     pub id: i64,
     pub text: String,
     pub status: String,
-    pub completed: bool,
     pub work_seconds: i64,
     pub created_at: String,
     pub completed_at: Option<String>,
     pub list_date: String,
+    pub has_notes: bool,
 }
 
-// The dashboard payload: tasks in range + their tag links (grouped client-side).
+// The Ledger payload: all tasks + their tag links (grouped client-side).
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct DashboardData {
-    pub tasks: Vec<DashboardTask>,
+pub struct LedgerData {
+    pub tasks: Vec<LedgerTask>,
     pub tags: Vec<TodoTag>,
 }
 

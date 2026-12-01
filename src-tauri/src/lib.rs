@@ -45,7 +45,7 @@ pub fn run() {
             commands::tags::list_tags,
             commands::tags::tags_for_todo,
             commands::tags::list_todo_tags,
-            commands::search::get_dashboard,
+            commands::search::get_ledger,
             commands::search::get_week,
             commands::atlas::get_atlas,
             commands::atlas::save_atlas_cells,
