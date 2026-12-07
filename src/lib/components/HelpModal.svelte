@@ -11,7 +11,8 @@
         { keys: "⌘ 2", label: "Week planner — plan Mon–Fri + backlog" },
         { keys: "⌘ 3", label: "The Hub — your knowledge index" },
         { keys: "⌘ 4", label: "The Ledger — your work, week by week" },
-        { keys: "⌘ 5", label: "Focus mode — screensaver of today" },
+        { keys: "⌘ 5", label: "Projects — work grouped by project" },
+        { keys: "⌘ 0", label: "Focus mode — screensaver of today" },
       ],
     },
     {

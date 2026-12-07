@@ -6,6 +6,7 @@
   import TagBadges from "$lib/components/TagBadges.svelte";
   import CardTags from "$lib/components/CardTags.svelte";
   import IdChip from "$lib/components/IdChip.svelte";
+  import ProjectPicker from "$lib/components/ProjectPicker.svelte";
 
   let board = $derived(
     app.feedbackBoards.find((b) => b.id === app.selectedFeedbackBoardId) ?? null,
@@ -278,6 +279,7 @@
           </span>
         {/if}
         <IdChip kind="board" id={board.id} />
+        <ProjectPicker kind="board" id={board.id} size="md" />
       </div>
       <div class="flex items-center gap-1">
         <button

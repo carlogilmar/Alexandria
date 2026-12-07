@@ -4,6 +4,7 @@
   import MarkdownEditor from "$lib/components/MarkdownEditor.svelte";
   import IdChip from "$lib/components/IdChip.svelte";
   import NoteBanner from "$lib/components/NoteBanner.svelte";
+  import ProjectPicker from "$lib/components/ProjectPicker.svelte";
 
   let editingTitle = $state(false);
   let titleDraft = $state("");
@@ -108,6 +109,7 @@
         <p class="mt-2 flex flex-wrap items-center gap-2 text-[11px] font-semibold uppercase tracking-widest text-neutral-500 dark:text-neutral-400">
           <span>Note · {prettyDate} · {app.selectedNote.date}</span>
           <IdChip kind="note" id={app.selectedNote.id} />
+          <span class="normal-case tracking-normal"><ProjectPicker kind="note" id={app.selectedNote.id} size="md" /></span>
         </p>
       </NoteBanner>
       {/key}

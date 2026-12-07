@@ -31,6 +31,7 @@
   // Destinations — double as the nav legend (label + what-it-is + shortcut).
   const destinations: Item[] = [
     { key: "go-home", group: "Go to", label: "Home", sub: "Today & your activity over time", run: () => app.goHome(true) },
+    { key: "go-projects", group: "Go to", label: "Projects", sub: "Work grouped by project", hint: "⌘5", run: () => app.openProjects() },
     { key: "go-index", group: "Go to", label: "Library", sub: "All your notes, blueprints & boards", run: () => app.openIndex() },
     { key: "go-mirror", group: "Go to", label: "The Mirror", sub: "A data-portrait of your whole library", run: () => app.openMirror() },
     { key: "go-feedback", group: "Go to", label: "Feedback", sub: "Kanban boards", run: () => app.openFeedback() },
@@ -49,7 +50,7 @@
     { key: "new-board", group: "Create", label: "New feedback board", run: () => app.newFeedbackBoard("New board") },
     { key: "new-list", group: "Create", label: "Create today's list", run: () => app.newList() },
     { key: "backlog", group: "Go to", label: "Backlog", sub: "Unscheduled tasks, not tied to a day", run: () => app.openBacklog() },
-    { key: "focus", group: "Settings", label: "Enter Focus mode (screensaver)", sub: "Animated screensaver of today's list", hint: "⌘5", run: () => app.enterFocus() },
+    { key: "focus", group: "Settings", label: "Enter Focus mode (screensaver)", sub: "Animated screensaver of today's list", hint: "⌘0", run: () => app.enterFocus() },
     { key: "split", group: "Settings", label: "Toggle split view", sub: "A reference pane beside the editor", run: () => app.toggleSplit() },
     { key: "random-theme", group: "Settings", label: "Random sidebar theme", run: () => theme.randomSidebarTint() },
     { key: "lock-vault", group: "Settings", label: "Lock passwords vault", run: () => app.lockVault() },
@@ -62,6 +63,9 @@
   // Entities pulled from already-loaded store state (no backend round-trip).
   let entities = $derived.by<Item[]>(() => {
     const out: Item[] = [];
+    for (const p of app.projects) {
+      out.push({ key: `pj-${p.id}`, group: "Projects", label: p.name, sub: p.status === "active" ? "" : p.status, run: () => app.openProject(p.id) });
+    }
     for (const n of app.notes) {
       if (n.archived) continue;
       out.push({ key: `note-${n.id}`, group: "Notes", label: n.title, sub: n.date, run: () => app.selectNote(n.id) });

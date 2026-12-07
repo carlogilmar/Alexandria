@@ -2,7 +2,8 @@
   import { untrack } from "svelte";
   import { app } from "$lib/stores/app.svelte";
   import TagBadges from "$lib/components/TagBadges.svelte";
-  import { parseSqlUtc } from "$lib/tasktime";
+  import ProjectPicker from "$lib/components/ProjectPicker.svelte";
+  import { parseSqlUtc, taskTitleHtml } from "$lib/tasktime";
 
   // The Library (Sprint 47, simplified in Sprint 78): the place to see what
   // you've made. Counting chips (which double as filters) + the latest ten
@@ -66,22 +67,71 @@
     showAll = false;
   });
 
-  let filtered = $derived.by<Row[]>(() => {
-    const query = q.trim().toLowerCase();
-    return rows
+  // Projects (Sprint 83): "Every task" switches the list to every task (a
+  // separate button, not a type chip — tasks are ephemeral), and "No project"
+  // narrows either list to what is still unfiled, for filing in one pass.
+  let tasksMode = $state(false);
+  let unfiledOnly = $state(false);
+  $effect(() => {
+    void tasksMode;
+    void unfiledOnly;
+    showAll = false;
+  });
+  // Load (or reload after a change) the task rows while the task list shows.
+  $effect(() => {
+    if (tasksMode && app.taskRowsStale) void app.loadTaskRows();
+  });
+
+  let pool = $derived.by<Row[]>(() =>
+    rows
       .filter((r) => {
         if (filter === "archived") return r.archived;
         if (r.archived) return false;
         return filter === "all" || r.kind === filter;
       })
-      .filter((r) => !query || r.title.toLowerCase().includes(query))
-      .sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : 0));
+      .sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : 0)),
+  );
+  let filtered = $derived.by<Row[]>(() => {
+    const query = q.trim().toLowerCase();
+    return pool
+      .filter((r) => !unfiledOnly || app.projectIdOf(r.kind, r.id) === null)
+      .filter((r) => !query || r.title.toLowerCase().includes(query));
   });
   let visible = $derived(showAll ? filtered : filtered.slice(0, PAGE));
 
-  let heading = $derived(
-    filter === "archived" ? "Archived" : q.trim() ? "Matches" : "Latest activity",
+  let tasksFiltered = $derived.by(() => {
+    const query = q.trim().toLowerCase();
+    return app.taskRows
+      .filter((t) => !unfiledOnly || app.projectIdOf("task", t.id) === null)
+      .filter((t) => !query || t.text.toLowerCase().includes(query));
+  });
+  const TASK_PAGE = 25;
+  let tasksVisible = $derived(showAll ? tasksFiltered : tasksFiltered.slice(0, TASK_PAGE));
+  let taskCount = $derived(app.taskRowsLoaded ? app.taskRows.length : app.allTodos.length);
+
+  let unfiledCount = $derived(
+    tasksMode
+      ? app.taskRows.filter((t) => app.projectIdOf("task", t.id) === null).length
+      : pool.filter((r) => app.projectIdOf(r.kind, r.id) === null).length,
   );
+
+  let heading = $derived(
+    tasksMode
+      ? unfiledOnly ? "Tasks with no project" : "Every task"
+      : filter === "archived" ? "Archived" : q.trim() ? "Matches" : unfiledOnly ? "No project yet" : "Latest activity",
+  );
+
+  function taskDate(t: { listDate: string; isBacklog: boolean }): string {
+    if (t.isBacklog) return "Backlog";
+    const d = new Date(t.listDate + "T00:00:00");
+    if (isNaN(d.getTime())) return "";
+    const now = new Date();
+    return d.toLocaleDateString(undefined, {
+      month: "short",
+      day: "numeric",
+      ...(d.getFullYear() !== now.getFullYear() ? { year: "numeric" } : {}),
+    });
+  }
 
   // "12 min ago" · "3 h ago" · "Yesterday" · "Mon" · "Nov 21"
   function when(raw: string): string {
@@ -150,7 +200,7 @@
     <!-- counting chips: how much of each, and the filter -->
     <div class="flex flex-wrap items-center gap-2" role="tablist" aria-label="Filter by type">
       {#each CHIPS as c (c.key)}
-        {@const on = filter === c.key}
+        {@const on = !tasksMode && filter === c.key}
         <button
           type="button"
           role="tab"
@@ -158,14 +208,39 @@
           class="inline-flex h-10 items-center gap-2 rounded-full border px-4 text-sm font-medium transition-colors {on
             ? 'border-neutral-900 bg-neutral-900 text-white dark:border-neutral-100 dark:bg-neutral-100 dark:text-neutral-900'
             : 'border-neutral-200 bg-white text-neutral-700 hover:border-neutral-300 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-300 dark:hover:border-neutral-600'}"
-          onclick={() => (filter = c.key)}
+          onclick={() => { filter = c.key; tasksMode = false; }}
         >
           {#if c.dot}<span class="h-2 w-2 rounded-full" style="background:{c.dot}"></span>{/if}
           {c.label}
           <span class="text-xs tabular-nums {on ? 'text-neutral-300 dark:text-neutral-500' : 'text-neutral-400'}">{counts[c.key]}</span>
         </button>
       {/each}
-      {#if counts.archived > 0 || filter === "archived"}
+      <span class="mx-1 h-6 w-px bg-neutral-200 dark:bg-neutral-700" aria-hidden="true"></span>
+      <button
+        type="button"
+        class="tasks-btn"
+        class:on={tasksMode}
+        aria-pressed={tasksMode}
+        title="Every task from every day and the backlog"
+        onclick={() => (tasksMode = !tasksMode)}
+      >
+        <span class="tick" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" class="h-3 w-3"><path d="M4 10.5l3.5 3.5L16 6" /></svg></span>
+        Every task
+        <span class="text-xs font-medium tabular-nums opacity-70">{taskCount}</span>
+      </button>
+      {#if app.projects.length > 0 && (tasksMode || filter !== "archived")}
+        <button
+          type="button"
+          class="unfiled"
+          class:on={unfiledOnly}
+          aria-pressed={unfiledOnly}
+          title="Show only what isn't in a project yet"
+          onclick={() => (unfiledOnly = !unfiledOnly)}
+        >
+          No project · <span class="tabular-nums">{unfiledCount}</span>
+        </button>
+      {/if}
+      {#if !tasksMode && (counts.archived > 0 || filter === "archived")}
         <button
           type="button"
           class="ml-auto text-xs font-medium underline-offset-2 hover:underline {filter === 'archived' ? 'text-neutral-900 dark:text-neutral-100' : 'text-neutral-400'}"
@@ -180,36 +255,85 @@
     <div class="overflow-hidden rounded-xl border border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-900">
       <div class="flex items-center justify-between border-b border-neutral-100 px-5 py-3 dark:border-neutral-800">
         <span class="text-xs font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">{heading}</span>
-        {#if filtered.length > 0}
-          <span class="text-xs tabular-nums text-neutral-500 dark:text-neutral-400">{visible.length} of {filtered.length}</span>
+        {#if tasksMode ? tasksFiltered.length > 0 : filtered.length > 0}
+          <span class="text-xs tabular-nums text-neutral-500 dark:text-neutral-400">{tasksMode ? tasksVisible.length : visible.length} of {tasksMode ? tasksFiltered.length : filtered.length}</span>
         {/if}
       </div>
 
-      {#if filtered.length === 0}
+      {#if tasksMode}
+        {#if !app.taskRowsLoaded}
+          <p class="px-5 py-14 text-center text-sm text-neutral-400 dark:text-neutral-500">Loading tasks…</p>
+        {:else if tasksFiltered.length === 0}
+          <p class="px-5 py-14 text-center text-sm text-neutral-400 dark:text-neutral-500">
+            {q.trim() ? "No tasks match." : unfiledOnly ? "Every task is in a project." : "No tasks yet."}
+          </p>
+        {:else}
+          <div>
+            {#each tasksVisible as t (t.id)}
+              <div
+                class="lib-row flex h-11 cursor-pointer items-center gap-3 border-b border-neutral-100 pl-5 pr-4 last:border-b-0 dark:border-neutral-800/70"
+                role="button"
+                tabindex="0"
+                onclick={() => app.selectTodo(t.id)}
+                onkeydown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) app.selectTodo(t.id); }}
+              >
+                <span
+                  class="grid h-4 w-4 shrink-0 place-items-center rounded border-[1.5px] text-[10px] text-white"
+                  style:border-color={t.status === "done" ? "var(--accent)" : t.status === "wip" ? "#d97706" : "#d4d4d8"}
+                  style:background={t.status === "done" ? "var(--accent)" : "transparent"}
+                  aria-hidden="true"
+                >{t.status === "done" ? "✓" : ""}</span>
+                <span
+                  class="task-title min-w-0 truncate text-sm {t.status === 'done' ? 'text-neutral-500 dark:text-neutral-400' : 'text-neutral-900 dark:text-neutral-100'}"
+                >{@html taskTitleHtml(t.text)}</span>
+                <ProjectPicker kind="task" id={t.id} />
+                <span class="flex-1"></span>
+                {#if t.status === "wip"}
+                  <span class="shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-700 dark:bg-amber-950/60 dark:text-amber-300">In progress</span>
+                {/if}
+                <span class="w-24 shrink-0 text-right text-xs tabular-nums text-neutral-500 dark:text-neutral-400">{taskDate(t)}</span>
+              </div>
+            {/each}
+          </div>
+          {#if tasksFiltered.length > TASK_PAGE}
+            <button
+              type="button"
+              class="w-full border-t border-neutral-100 px-5 py-3 text-left text-sm font-medium text-neutral-600 hover:bg-neutral-50 hover:text-neutral-900 dark:border-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-800/40 dark:hover:text-neutral-100"
+              onclick={() => (showAll = !showAll)}
+            >
+              {showAll ? `Show only the latest ${TASK_PAGE}` : `Show all ${tasksFiltered.length} →`}
+            </button>
+          {/if}
+        {/if}
+      {:else if filtered.length === 0}
         <p class="px-5 py-14 text-center text-sm text-neutral-400 dark:text-neutral-500">
-          {q.trim() ? "No titles match." : filter === "archived" ? "Nothing archived." : "Nothing here yet — use New… in the sidebar."}
+          {q.trim() ? "No titles match." : filter === "archived" ? "Nothing archived." : unfiledOnly ? "Everything here is in a project." : "Nothing here yet — use New… in the sidebar."}
         </p>
       {:else}
         <ul>
           {#each visible as r (r.kind + r.id)}
             {@const k = KINDMAP[r.kind]}
             <li class="group relative flex items-center border-b border-neutral-100 last:border-b-0 hover:bg-neutral-50 dark:border-neutral-800/70 dark:hover:bg-neutral-800/40">
-              <button
-                type="button"
-                class="flex h-12 min-w-0 flex-1 items-center gap-3.5 pl-5 pr-2 text-left"
+              <div
+                class="flex h-12 min-w-0 flex-1 cursor-pointer items-center gap-3.5 pl-5 pr-2 text-left"
+                role="button"
+                tabindex="0"
                 onclick={() => openItem(r.kind, r.id)}
+                onkeydown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) openItem(r.kind, r.id); }}
               >
                 <span class="grid h-7 w-7 shrink-0 place-items-center rounded-md text-xs font-bold text-white" style="background:{k.color}" aria-hidden="true">{k.letter}</span>
-                <span class="min-w-0 flex-1 truncate text-sm font-medium text-neutral-900 dark:text-neutral-100">
+                <span class="min-w-0 truncate text-sm font-medium text-neutral-900 dark:text-neutral-100">
                   {#if r.badge}<TagBadges text={r.title} />{:else}{r.title || "Untitled"}{/if}
                 </span>
+                {#if filter !== "archived"}<ProjectPicker kind={r.kind} id={r.id} />{/if}
+                <span class="flex-1"></span>
                 {#if r.pinned}
                   <svg viewBox="0 0 20 20" fill="currentColor" class="h-3.5 w-3.5 shrink-0 text-amber-500" role="img" aria-label="Pinned"><path d="M10 1.5a.75.75 0 01.75.75v1.29l3.12 3.12a.75.75 0 01.18.74l-.84 2.53L15 11.5v.75a.75.75 0 01-.75.75H11v4l-1 1-1-1v-4H5.75A.75.75 0 015 12.25v-.75l1.79-1.58-.84-2.53a.75.75 0 01.18-.74L9.25 3.54V2.25A.75.75 0 0110 1.5z"/></svg>
                 {/if}
                 <span class="hidden w-24 shrink-0 text-xs text-neutral-500 sm:block dark:text-neutral-400">{k.one}</span>
                 <span class="hidden w-24 shrink-0 text-xs text-neutral-500 md:block dark:text-neutral-400">{r.metric}</span>
                 <span class="w-24 shrink-0 text-right text-xs tabular-nums text-neutral-600 group-hover:invisible dark:text-neutral-300">{when(r.updatedAt)}</span>
-              </button>
+              </div>
               <!-- hover actions sit over the date column -->
               <span class="pointer-events-none absolute right-3 flex gap-1 opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100">
                 {#if filter === "archived"}
@@ -254,3 +378,29 @@
     </svg>
   </button>
 {/snippet}
+
+<style>
+  .tasks-btn {
+    display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px 0 10px; border-radius: 11px;
+    font-size: 14px; font-weight: 700; color: color-mix(in srgb, var(--accent) 75%, #000);
+    background: color-mix(in srgb, var(--accent) 8%, transparent);
+    border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+    transition: background 0.15s;
+  }
+  :global(.dark) .tasks-btn { color: color-mix(in srgb, var(--accent) 60%, #fff); }
+  .tasks-btn:hover { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+  .tasks-btn .tick { width: 20px; height: 20px; border-radius: 6px; display: grid; place-items: center; color: #fff; background: var(--accent); }
+  .tasks-btn.on { color: #fff; background: var(--accent); border-color: var(--accent); }
+  .tasks-btn.on .tick { background: rgba(255, 255, 255, 0.22); }
+  .unfiled {
+    height: 32px; padding: 0 12px; border-radius: 9px; font-size: 12.5px; font-weight: 600;
+    color: #52525b; background: transparent; border: 1px dashed #a1a1aa;
+  }
+  :global(.dark) .unfiled { color: #c4c4cb; border-color: #52525b; }
+  .unfiled.on {
+    color: color-mix(in srgb, var(--accent) 75%, #000); border-style: solid; border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 10%, transparent);
+  }
+  :global(.dark) .unfiled.on { color: color-mix(in srgb, var(--accent) 60%, #fff); }
+  .lib-row:hover { background: color-mix(in srgb, var(--accent) 5%, transparent); }
+</style>

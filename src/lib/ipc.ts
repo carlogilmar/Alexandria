@@ -678,3 +678,47 @@ export const updateAtlasText = (t: AtlasText) =>
 export const deleteAtlasText = (id: number) => invoke<void>("delete_atlas_text", { id });
 export const setAtlasMeta = (hlColor: string, activeGroupId: number | null) =>
   invoke<AtlasMeta>("set_atlas_meta", { hlColor, activeGroupId });
+
+// ---------- Projects (Sprint 83) ----------
+
+export type ProjectStatus = "active" | "paused" | "done";
+export type ProjectItemKind = "task" | "note" | "blueprint" | "board";
+
+export type Project = {
+  id: number;
+  name: string;
+  color: string;
+  status: ProjectStatus;
+  brief: string;
+  createdAt: string;
+  updatedAt: string;
+  pinned: boolean;
+};
+
+export type ProjectPatch = Partial<Pick<Project, "name" | "color" | "status" | "brief" | "pinned">>;
+
+export type ProjectLink = { kind: ProjectItemKind; entityId: number; projectId: number };
+
+// Every task on any list (Library "Every task", a project's work list).
+export type TaskRow = {
+  id: number;
+  text: string;
+  status: "open" | "wip" | "done";
+  workSeconds: number;
+  createdAt: string;
+  completedAt: string | null;
+  listDate: string;
+  isBacklog: boolean;
+  hasNotes: boolean;
+  projectId: number | null;
+};
+
+export const listProjects = () => invoke<Project[]>("list_projects");
+export const createProject = (name: string) => invoke<Project>("create_project", { name });
+export const updateProject = (id: number, patch: ProjectPatch) =>
+  invoke<Project>("update_project", { id, patch });
+export const deleteProject = (id: number) => invoke<void>("delete_project", { id });
+export const listProjectLinks = () => invoke<ProjectLink[]>("list_project_links");
+export const setItemProject = (kind: ProjectItemKind, entityId: number, projectId: number | null) =>
+  invoke<void>("set_item_project", { kind, entityId, projectId });
+export const listTaskRows = () => invoke<TaskRow[]>("list_task_rows");

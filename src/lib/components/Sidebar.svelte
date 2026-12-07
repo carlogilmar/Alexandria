@@ -79,7 +79,7 @@
   });
 
   // ----- Unified Pinned list (Sprint 49) -----
-  type PinKind = "note" | "blueprint" | "board";
+  type PinKind = "note" | "blueprint" | "board" | "project";
   type Pin = {
     key: string;
     kind: PinKind;
@@ -89,10 +89,12 @@
     hue: number;
     badge: boolean;
     selected: boolean;
+    color?: string; // projects: their own colour instead of a kind hue
   };
   const ICON: Record<PinKind, string> = {
     note: '<path d="M5 3h7l3 3v11H5z" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 8h5M8 11h5M8 14h3" stroke="currentColor" stroke-width="1.5"/>',
     blueprint: '<rect x="3" y="3" width="5" height="5" rx="1" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="12" y="12" width="5" height="5" rx="1" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 5.5h4v6.5" fill="none" stroke="currentColor" stroke-width="1.5"/>',
+    project: '<path d="M3 6.5h5l1.5 2H17v7.5H3z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M3 6.5V4.5h4.5l1.5 2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>',
     board: '<rect x="3" y="3" width="4" height="14" rx="1" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="8.5" y="3" width="4" height="10" rx="1" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="14" y="3" width="3.5" height="7" rx="1" fill="none" stroke="currentColor" stroke-width="1.5"/>',
   };
 
@@ -100,6 +102,7 @@
     ...app.notes.filter((n) => n.pinned && !n.archived).map((n) => ({ key: `note:${n.id}`, kind: "note" as const, id: n.id, title: n.title, meta: n.date.slice(5), hue: 217, badge: false, selected: app.view === "note" && app.selectedNote?.id === n.id })),
     ...app.blueprints.filter((b) => b.pinned && !b.archived).map((b) => ({ key: `blueprint:${b.id}`, kind: "blueprint" as const, id: b.id, title: b.title, meta: "", hue: 200, badge: false, selected: app.view === "blueprint" && app.selectedBlueprint?.id === b.id })),
     ...app.feedbackBoards.filter((b) => b.pinned && !b.archived).map((b) => ({ key: `board:${b.id}`, kind: "board" as const, id: b.id, title: b.title, meta: "", hue: 350, badge: true, selected: app.view === "feedback-board" && app.selectedFeedbackBoardId === b.id })),
+    ...app.projects.filter((p) => p.pinned).map((p) => ({ key: `project:${p.id}`, kind: "project" as const, id: p.id, title: p.name, meta: "", hue: 0, color: p.color, badge: false, selected: app.view === "project" && app.selectedProjectId === p.id })),
   ]);
   let pinMap = $derived(new Map(allPins.map((p) => [p.key, p])));
   let baseOrder = $derived(
@@ -122,11 +125,13 @@
   function openPin(p: Pin) {
     if (p.kind === "note") app.selectNote(p.id);
     else if (p.kind === "blueprint") app.openBlueprint(p.id);
+    else if (p.kind === "project") app.openProject(p.id);
     else app.openFeedbackBoard(p.id);
   }
   function unpin(p: Pin) {
     if (p.kind === "note") app.setNotePinnedById(p.id, false);
     else if (p.kind === "blueprint") app.setBlueprintPinned(p.id, false);
+    else if (p.kind === "project") app.setProjectPinned(p.id, false);
     else app.setFeedbackBoardPinned(p.id, false);
   }
 
@@ -338,7 +343,7 @@
               animate:flip={{ duration: flipDur }}
               use:reveal={{ delay: 270 + i * 30, y: 6 }}
             >
-              <span class="grid h-[22px] w-[22px] shrink-0 place-items-center rounded-md" style="background: hsl({p.hue} 70% 55% / 0.16); color: hsl({p.hue} 70% {theme.isSidebarDark || theme.resolved === 'dark' ? '68%' : '46%'});">
+              <span class="grid h-[22px] w-[22px] shrink-0 place-items-center rounded-md" style={p.color ? `background: color-mix(in srgb, ${p.color} 16%, transparent); color: ${p.color};` : `background: hsl(${p.hue} 70% 55% / 0.16); color: hsl(${p.hue} 70% ${theme.isSidebarDark || theme.resolved === 'dark' ? '68%' : '46%'});`}>
                 <svg viewBox="0 0 20 20" class="h-3.5 w-3.5">{@html ICON[p.kind]}</svg>
               </span>
               <span class="min-w-0 flex-1 truncate text-sm text-neutral-700 dark:text-neutral-300">
@@ -362,7 +367,7 @@
     {/if}
   </nav>
 
-  <button type="button" class="btn-accent mt-2 flex w-full items-center justify-center gap-2 rounded-lg px-2 py-2 text-[11px] font-semibold uppercase tracking-wide shadow-sm transition-all hover:shadow-md" title="Enter Focus mode / screensaver — ⌘5" onclick={() => app.enterFocus()}>
+  <button type="button" class="btn-accent mt-2 flex w-full items-center justify-center gap-2 rounded-lg px-2 py-2 text-[11px] font-semibold uppercase tracking-wide shadow-sm transition-all hover:shadow-md" title="Enter Focus mode / screensaver — ⌘0" onclick={() => app.enterFocus()}>
     <svg viewBox="0 0 20 20" fill="currentColor" class="h-4 w-4 shrink-0"><path d="M10 2.5l1.6 3.9 4.2.3-3.2 2.7 1 4.1L10 11.9l-3.6 2.3 1-4.1-3.2-2.7 4.2-.3L10 2.5zM4 14.5l.7 1.7 1.8.1-1.4 1.2.5 1.8L4 18.3l-1.6 1 .5-1.8-1.4-1.2 1.8-.1.7-1.7zM16 13l.6 1.4 1.5.1-1.2 1 .4 1.5-1.3-.8-1.3.8.4-1.5-1.2-1 1.5-.1.6-1.4z" /></svg>
     <span>Enter Focus</span>
   </button>

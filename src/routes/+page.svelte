@@ -15,6 +15,8 @@
   import FeedbackBoardView from "$lib/components/FeedbackBoardView.svelte";
   import ActivityView from "$lib/components/ActivityView.svelte";
   import LedgerView from "$lib/components/LedgerView.svelte";
+  import ProjectsView from "$lib/components/ProjectsView.svelte";
+  import ProjectView from "$lib/components/ProjectView.svelte";
   import PlannerView from "$lib/components/PlannerView.svelte";
   import HubView from "$lib/components/HubView.svelte";
   import BlueprintView from "$lib/components/BlueprintView.svelte";
@@ -84,6 +86,8 @@
     blueprints: "Library",
     blueprint: "Blueprints",
     passwords: "Passwords",
+    projects: "Projects",
+    project: "Projects",
   };
   let viewLabel = $derived(VIEW_LABELS[app.view] ?? "");
 
@@ -95,18 +99,29 @@
     board: "M3 4h4v12H3zM8 4h4v8H8zM13 4h4v10h-4z",
     list: "M7 5h10M7 10h10M7 15h10M3.5 5h.01M3.5 10h.01M3.5 15h.01",
     view: "M3 3h6v6H3zM11 3h6v6h-6zM3 11h6v6H3zM11 11h6v6h-6z",
+    project: "M3 6.5h5l1.5 2H17v7.5H3zM3 6.5V4.5h4.5l1.5 2",
   };
+  // An item filed under a project shows the project as its section (Sprint 83),
+  // linking to the project page.
+  function sectionFor(kind: "note" | "blueprint" | "board", id: number | null | undefined, fallback: string, go: () => void) {
+    const p = id == null ? null : app.projectOf(kind, id);
+    return p ? { section: p.name, go: () => app.openProject(p.id) } : { section: fallback, go };
+  }
   let crumbs = $derived.by(() => {
     switch (app.view) {
       case "note":
-        return { icon: CRUMB_ICON.note, section: "Notes", leaf: app.selectedNote?.title ?? "", go: () => app.openIndex() };
+        return { icon: CRUMB_ICON.note, leaf: app.selectedNote?.title ?? "", ...sectionFor("note", app.selectedNote?.id, "Notes", () => app.openIndex()) };
       case "blueprint":
-        return { icon: CRUMB_ICON.blueprint, section: "Blueprints", leaf: app.selectedBlueprint?.title ?? "", go: () => app.openBlueprints() };
+        return { icon: CRUMB_ICON.blueprint, leaf: app.selectedBlueprint?.title ?? "", ...sectionFor("blueprint", app.selectedBlueprint?.id, "Blueprints", () => app.openBlueprints()) };
       case "feedback-board":
         return {
-          icon: CRUMB_ICON.board, section: "Boards", go: () => app.openFeedback(),
+          icon: CRUMB_ICON.board, ...sectionFor("board", app.selectedFeedbackBoardId, "Boards", () => app.openFeedback()),
           leaf: app.feedbackBoards.find((b) => b.id === app.selectedFeedbackBoardId)?.title ?? "",
         };
+      case "project":
+        return { icon: CRUMB_ICON.project, section: "Projects", leaf: app.selectedProject?.name ?? "", go: () => app.openProjects() };
+      case "projects":
+        return { icon: CRUMB_ICON.project, section: "Projects", leaf: "", go: undefined };
       case "list":
         return { icon: CRUMB_ICON.list, section: app.selected?.isBacklog ? "Backlog" : "Lists", leaf: app.selected?.isBacklog ? "" : (app.selected?.title ?? ""), go: undefined };
       default:
@@ -166,8 +181,8 @@
     return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
   }
 
-  // A deliberately small shortcut set (Sprint 83): ⌘1–⌘5 open the five things
-  // used every day (Today, Week, Hub, Ledger, Focus); ⌘\ toggles the sidebar,
+  // A deliberately small shortcut set (Sprint 83): ⌘1–⌘5 open Today, Week, Hub,
+  // Ledger and Projects, ⌘0 enters Focus; ⌘\ toggles the sidebar,
   // ⌘K (palette), Esc (dismiss) and ? (help) are the only other keys claimed.
   // macOS Dock badge (Sprint 79): open tasks in this week's Mon–Fri lists,
   // shown on the app icon. Cleared at zero. Best-effort (no-op in a browser).
@@ -206,7 +221,7 @@
       return;
     }
 
-    // ⌘1–⌘5 — the five daily shortcuts (Sprint 83).
+    // ⌘1–⌘5 + ⌘0 — the daily shortcuts (Sprint 83).
     switch (e.key) {
       case "1": // Today's list
         e.preventDefault();
@@ -224,7 +239,11 @@
         e.preventDefault();
         app.openLedger();
         break;
-      case "5": // Focus mode (screensaver)
+      case "5": // Projects
+        e.preventDefault();
+        app.openProjects();
+        break;
+      case "0": // Focus mode (screensaver)
         e.preventDefault();
         app.enterFocus();
         break;
@@ -321,6 +340,10 @@
       <ActivityView />
     {:else if app.view === "ledger"}
       <LedgerView />
+    {:else if app.view === "projects"}
+      <ProjectsView />
+    {:else if app.view === "project"}
+      {#key app.selectedProjectId}<ProjectView />{/key}
     {:else if app.view === "planner"}
       <PlannerView />
     {:else if app.view === "hub"}

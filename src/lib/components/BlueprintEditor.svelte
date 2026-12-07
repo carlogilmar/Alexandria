@@ -28,6 +28,7 @@
   import BlueprintCardNode from "$lib/components/BlueprintCardNode.svelte";
   import BlueprintFrameNode from "$lib/components/BlueprintFrameNode.svelte";
   import IdChip from "$lib/components/IdChip.svelte";
+  import ProjectPicker from "$lib/components/ProjectPicker.svelte";
   import MapTextNode from "$lib/components/MapTextNode.svelte";
   import MapCommentNode from "$lib/components/MapCommentNode.svelte";
   import MapTitleNode from "$lib/components/MapTitleNode.svelte";
@@ -1186,6 +1187,9 @@
     {#if app.selectedBlueprint}
       <span class="pointer-events-auto">
         <IdChip kind="blueprint" id={app.selectedBlueprint.id} />
+      </span>
+      <span class="pointer-events-auto rounded-full bg-white/85 backdrop-blur dark:bg-neutral-900/85">
+        <ProjectPicker kind="blueprint" id={app.selectedBlueprint.id} size="md" />
       </span>
     {/if}
   </div>

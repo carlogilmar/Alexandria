@@ -3,6 +3,7 @@
   import type { Tag, Todo, TodoStatus } from "$lib/ipc";
   import IdChip from "$lib/components/IdChip.svelte";
   import MarkdownEditor from "$lib/components/MarkdownEditor.svelte";
+  import ProjectPicker from "$lib/components/ProjectPicker.svelte";
   import { fmtAge, fmtSpan, fmtWork, liveWorkSeconds, tagColor } from "$lib/tasktime";
 
   type Props = { todo: Todo };
@@ -303,6 +304,14 @@
             floatingContained
           />
         {/key}
+      </div>
+
+      <!-- Project (Sprint 83): where the task belongs — one per task -->
+      <div class="mt-6">
+        <p class="mb-1.5 text-[11px] font-medium uppercase tracking-widest text-neutral-400 dark:text-neutral-500">
+          Project
+        </p>
+        <ProjectPicker kind="task" id={todo.id} size="md" emptyLabel="＋ Add to a project" />
       </div>
 
       <!-- Tags -->

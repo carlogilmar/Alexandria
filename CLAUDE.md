@@ -70,8 +70,12 @@ src/
       AtlasView / AtlasPanel.svelte  # "The Atlas" — hexagon map of notes/blueprints/
                                      #   boards + right panel (Sprint 80)
       CloseConfirm.svelte            # ⌘W / window-close confirmation (Sprint 80)
-      GoToMenu.svelte                # toolbar "Go to" menu: destinations + split /
-                                     #   theme / tint (Sprint 82; replaced TopNav)
+      GoToMenu.svelte                # toolbar "Go to": round compass button, opens on
+                                     #   hover; destinations + split / theme / tint
+                                     #   (Sprint 82; replaced TopNav; round in 83)
+      ProjectsView / ProjectView.svelte  # Projects index + a project page (Sprint 83)
+      ProjectPicker.svelte           # the project chip + picker on notes, tasks,
+                                     #   blueprints, boards, Library rows
       NoteBanner.svelte              # animated banner + title at the top of a note
       LedgerView.svelte              # "The Ledger" — finished work as bricks per
                                      #   week + a period list (Sprint 81)
@@ -93,6 +97,7 @@ src/
     atlas/hexgrid.ts                 # Atlas honeycomb geometry (pure, no DOM)
     ledger.ts                        # Ledger data shaping + thread suggestions (pure)
     banner.ts                        # note banner patterns from a seed (pure)
+    projects.ts                      # project content, weekly bricks, activity (pure)
     ipc.ts                           # all types + Tauri `invoke` wrappers
                                      # (garden.ts removed in Sprint 46)
   routes/
@@ -136,35 +141,34 @@ sidebar button.
 
 Current view values: `home · list · note · index ·
 mirror · feedback · feedback-board · activity · ledger · planner · hub ·
-blueprints · blueprint · passwords · atlas`.
+blueprints · blueprint · passwords · atlas · projects · project`.
 
 UI labels diverge from internal names where renames happened — the
 internal name stays to avoid touching every callsite. The primary
-destinations live in `GoToMenu.svelte` (Sprint 82): one accent "Go to" button
-in the reserved top toolbar row of the main column that opens every
-destination with a label, a description and its shortcut. (It replaced the
+destinations live in `GoToMenu.svelte` (Sprint 82): one round accent compass
+button (Sprint 83; opens on hover, closes on leave) in the reserved top toolbar
+row of the main column that opens every destination with a label, a
+description and its shortcut. (It replaced the
 `TopNav.svelte` icon pill, now deleted.)
 
-Current shortcuts (Sprint 65's Stream-Deck set, + ⌘9/⌘0/⌘\\ later; the
+Current shortcuts (Sprint 83 cut the ⌘-digits to the five daily surfaces; the
 source of truth is `handleKeydown` in `routes/+page.svelte` and `HelpModal`):
 
 | Key | Action |
 |-----|--------|
-| ⌘1 | Home |
-| ⌘2 | New… (the AddEntityModal picker) |
-| ⌘3 | The Mirror (`mirror`) |
-| ⌘4 | Activity — camera check-ins (`activity`) |
-| ⌘5 | Passwords (`passwords`) |
-| ⌘6 | Focus mode / screensaver |
-| ⌘7 | Split view |
-| ⌘8 | Random sidebar theme |
-| ⌘9 | The Ledger (`ledger`) |
-| ⌘0 | Week planner (`planner`) |
+| ⌘1 | Today's list (`openTodayList`; never creates one) |
+| ⌘2 | Week planner (`planner`) |
+| ⌘3 | The Hub (`hub`) |
+| ⌘4 | The Ledger (`ledger`) |
+| ⌘5 | Projects (`projects`) |
+| ⌘0 | Focus mode / screensaver |
 | ⌘\\ | Show / hide the sidebar (Sprint 79) |
 | ⌘K | Command palette · `?` help · Esc dismiss |
 
-The Library (`index`) is reached from Go to / the palette; the
-`blueprints` and `feedback` view values also render it pre-filtered.
+⌘6–⌘9 are unbound. Home is the sidebar logo (it left Go to as a duplicate);
+Library, Atlas, Mirror, Activity and Passwords are reached from Go to / the
+palette. The Library (`index`) is also
+rendered pre-filtered by the `blueprints` and `feedback` view values.
 
 The toolbar row (`routes/+page.svelte`, Sprint 82) shows, left to right: a
 show-sidebar button when it's hidden, the **back** button (`app.back()`, when
@@ -285,7 +289,7 @@ list →"; Sprint 80); hovering a list bar shows that day's check-in selfie. The
 
 ### Migrations
 
-Files in `src-tauri/migrations/0001_…sql` … `0036_…sql`, monotonically
+Files in `src-tauri/migrations/0001_…sql` … `0038_…sql`, monotonically
 numbered, applied at startup. To add one:
 
 1. Create `00NN_<short_name>.sql`.
@@ -389,6 +393,15 @@ numbered, applied at startup. To add one:
   cluster moves never trip the unique index. `atlas_texts(kind h1|h2|note, x, y,
   text, size)` are free-positioned headers/notes (`size` NULL = default);
   `atlas_meta` (single row) = highlight colour + active group. `commands/atlas.rs`.
+- `projects`: **Projects** (Sprint 83, migrations `0037` + `0038`). `projects(id, name, color,
+  status active|paused|done, brief, pinned, …)`; `todos`, `notes`, `blueprints` and
+  `feedback_boards` each gained a nullable `project_id →projects ON DELETE SET NULL`
+  (ONE project per item; deleting a project un-files its items). Entity models are
+  untouched (FromRow ignores the column): links come from `list_project_links` (one
+  UNION ALL → store `projectLinks` "kind:id"→project id) and are set with
+  `set_item_project` (never touches `updated_at`). `list_task_rows` = every task on
+  any non-archived list, for the Library's "Every task" and project pages.
+  `commands/projects.rs`.
 - `checkins`: the **camera check-ins** gallery (Sprint 42, migration `0023`).
   `checkins(id, list_id →lists ON DELETE SET NULL, path, created_at)` — one
   webcam GIF per today's-list creation (opt-in). `path` is the GIF's file in
@@ -460,7 +473,25 @@ numbered, applied at startup. To add one:
 4. Don't launch the app. The author runs `pnpm tauri dev` and checks
    that migrations apply and that the change works (see "When developing").
 
-Last updated: end of Sprint 82 (NOTE BANNERS + a quieter toolbar, plus Ledger follow-ups. (1) BANNERS:
+Last updated: end of Sprint 83 (PROJECTS + a round Go to + five shortcuts. (1) PROJECTS: a project groups
+work; tasks, notes, blueprints and boards each belong to AT MOST ONE (nullable `project_id`, migration `0037`,
+ON DELETE SET NULL). Backend `commands/projects.rs` (7 commands, 2 tests): CRUD (auto palette colour, status
+active|paused|done, plain-text brief), `list_project_links` (one UNION ALL), `set_item_project` (kind → fixed
+table; leaves `updated_at` alone), `list_task_rows` (every task incl. backlog). Store: `projects`,
+`projectLinks` ("kind:id"→pid), `taskRows`(+Stale), views `projects`/`project`, `setProject` (optimistic),
+`newInProject` (note/blueprint/board). UI: `ProjectPicker` chip + keyboard picker (popover portaled to <body> —
+the task window's backdrop-blur would otherwise trap a fixed popover) on the note banner, task window, blueprint
+title, board header and Library rows; `ProjectsView` index (Active/Paused/Done, cards with a 14-week strip,
+counts, an orange "Quiet for N weeks" warning); `ProjectView` page (colour band: rename, colour, status menu +
+delete, pin, brief, 18-week bricks; Work: In progress / To do with "waiting Nd" / Recently done;
+Notes/Blueprints/Boards; ＋ on each section ATTACHES existing unfiled items (picker stays open), a floating
+"＋ New" button (bottom-right, opens on hover) creates a note/blueprint/board inside, hover × detaches — tasks are never created in a project); the LIBRARY gained the chip on every row, a
+separate "Every task" button and a "No project · N" filter for one-pass filing; projects PIN into the
+sidebar's unified Pinned list (migration `0038` `projects.pinned`, pin_order kind `project`), Go to + ⌘K entries, breadcrumb shows a filed item's project. Projects stay OUT of the Ledger, Atlas and Mirror
+(author's call). (2) GO TO: a 34 px round compass button, hover opens/closes (220 ms grace + a gap bridge),
+click/Esc still work. (3) SHORTCUTS: only ⌘1 Today · ⌘2 Week · ⌘3 Hub · ⌘4 Ledger · ⌘5 Projects · ⌘0 Focus (⌘6–⌘9
+unbound; ⌘\ ⌘K ? Esc kept); Home left Go to (the sidebar logo already goes home). 101 cargo tests + svelte-check + build pass. See documentation/SPRINT83.md.
+— earlier: Sprint 82 (NOTE BANNERS + a quieter toolbar, plus Ledger follow-ups. (1) BANNERS:
 every note opens with a 208 px `NoteBanner` in the theme accent (`currentColor`), one of four CSS-animated
 patterns from `$lib/banner.ts` — Waves, Dot field (ripple), Honeycomb (Atlas echo), Contours — picked AND laid
 out by a RANDOM seed (`seed % 4`) drawn each time a note opens (the banner is keyed on the note id; a Shuffle

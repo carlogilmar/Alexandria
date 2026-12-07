@@ -482,3 +482,56 @@ pub struct AtlasData {
     pub texts: Vec<AtlasText>,
     pub meta: AtlasMeta,
 }
+
+// ---------- Projects (Sprint 83) ----------
+
+// A project groups work. Tasks, notes, blueprints and boards each carry an
+// optional `project_id` (one project per item).
+#[derive(Debug, Clone, Serialize, FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct Project {
+    pub id: i64,
+    pub name: String,
+    pub color: String,
+    pub status: String,
+    pub brief: String,
+    pub created_at: String,
+    pub updated_at: String,
+    pub pinned: bool,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectPatch {
+    pub name: Option<String>,
+    pub color: Option<String>,
+    pub status: Option<String>,
+    pub brief: Option<String>,
+    pub pinned: Option<bool>,
+}
+
+// One filed item: `kind` is task | note | blueprint | board.
+#[derive(Debug, Clone, Serialize, FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectLink {
+    pub kind: String,
+    pub entity_id: i64,
+    pub project_id: i64,
+}
+
+// A row of the Library's "Every task" list and a project's work list: every
+// task on any list (daily or backlog), newest list first.
+#[derive(Debug, Clone, Serialize, FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct TaskRow {
+    pub id: i64,
+    pub text: String,
+    pub status: String,
+    pub work_seconds: i64,
+    pub created_at: String,
+    pub completed_at: Option<String>,
+    pub list_date: String,
+    pub is_backlog: bool,
+    pub has_notes: bool,
+    pub project_id: Option<i64>,
+}

@@ -160,6 +160,17 @@ import {
   type AtlasKind,
   type AtlasText,
   type AtlasTextKind,
+  listProjects,
+  createProject as createProjectIpc,
+  updateProject as updateProjectIpc,
+  deleteProject as deleteProjectIpc,
+  listProjectLinks,
+  setItemProject,
+  listTaskRows,
+  type Project,
+  type ProjectPatch,
+  type ProjectItemKind,
+  type TaskRow,
 } from "$lib/ipc";
 
 export function todayIso(): string {
@@ -203,8 +214,10 @@ type NavLoc =
   | { view: "note"; id: number }
   | { view: "feedback-board"; id: number }
   | { view: "blueprint"; id: number }
+  | { view: "project"; id: number }
   | {
       view:
+        | "projects"
         | "index"
         | "mirror"
         | "feedback"
@@ -234,6 +247,8 @@ class AppStore {
     | "blueprints"
     | "blueprint"
     | "passwords"
+    | "projects"
+    | "project"
   >("home");
   // Back-navigation history — locations we can pop back to. $state so the
   // back button's enabled state stays reactive.
@@ -439,6 +454,7 @@ class AppStore {
       await this.refreshFeedbackBoards();
       await this.refreshBlueprints();
       await this.loadPinOrder();
+      await this.loadProjects();
     } catch (e) {
       this.error = String(e);
     } finally {
@@ -467,6 +483,11 @@ class AppStore {
         return this.selectedBlueprint !== null
           ? { view: "blueprint", id: this.selectedBlueprint.id }
           : { view: "blueprints" };
+      case "project":
+        return this.selectedProjectId !== null
+          ? { view: "project", id: this.selectedProjectId }
+          : { view: "projects" };
+      case "projects":
       case "index":
       case "mirror":
       case "feedback":
@@ -559,6 +580,12 @@ class AppStore {
           break;
         case "passwords":
           await this.openPasswords();
+          break;
+        case "projects":
+          await this.openProjects();
+          break;
+        case "project":
+          await this.openProject(loc.id);
           break;
       }
     } finally {
@@ -1637,6 +1664,8 @@ class AppStore {
     this.invalidateMirror();
     // The Ledger depends on tasks too — mark it stale.
     this.invalidateLedger();
+    // …and so do the Library's "Every task" list and project pages.
+    this.taskRowsStale = true;
   }
 
   // ---- Backlog (Sprint 29) ----
@@ -2444,6 +2473,181 @@ class AppStore {
     await toggleTodo(todo.id);
     await this.reloadWeek();
     await this.refreshLists();
+  }
+
+  // ---- Projects (Sprint 83) ----
+  // A project groups tasks, notes, blueprints and boards; each item belongs to
+  // at most one. `projectLinks` maps "kind:id" → project id for every filed
+  // item (one query); `taskRows` is every task, loaded on demand for the
+  // Library's "Every task" list and project pages.
+  projects = $state<Project[]>([]);
+  projectLinks = $state<Record<string, number>>({});
+  taskRows = $state<TaskRow[]>([]);
+  taskRowsLoaded = $state(false);
+  taskRowsStale = $state(true);
+  selectedProjectId = $state<number | null>(null);
+
+  get selectedProject(): Project | null {
+    return this.projects.find((p) => p.id === this.selectedProjectId) ?? null;
+  }
+
+  projectIdOf(kind: ProjectItemKind, id: number): number | null {
+    return this.projectLinks[`${kind}:${id}`] ?? null;
+  }
+
+  projectOf(kind: ProjectItemKind, id: number): Project | null {
+    const pid = this.projectIdOf(kind, id);
+    return pid === null ? null : (this.projects.find((p) => p.id === pid) ?? null);
+  }
+
+  async loadProjects() {
+    try {
+      const [projects, links] = await Promise.all([listProjects(), listProjectLinks()]);
+      const m: Record<string, number> = {};
+      for (const l of links) m[`${l.kind}:${l.entityId}`] = l.projectId;
+      this.projects = projects;
+      this.projectLinks = m;
+    } catch (e) {
+      this.error = String(e);
+    }
+  }
+
+  async loadTaskRows() {
+    this.taskRowsStale = false;
+    try {
+      this.taskRows = await listTaskRows();
+      this.taskRowsLoaded = true;
+    } catch (e) {
+      this.error = String(e);
+    }
+  }
+
+  private leaveForProjects() {
+    this.selected = null;
+    this.todos = [];
+    this.selectedTodoId = null;
+    this.selectedTodoTags = [];
+    this.selectedNote = null;
+  }
+
+  async openProjects() {
+    this.recordNav();
+    this.view = "projects";
+    this.leaveForProjects();
+    await this.loadProjects();
+    if (this.taskRowsStale) await this.loadTaskRows();
+  }
+
+  async openProject(id: number) {
+    this.recordNav();
+    this.view = "project";
+    this.selectedProjectId = id;
+    this.leaveForProjects();
+    await this.loadProjects();
+    if (this.taskRowsStale) await this.loadTaskRows();
+  }
+
+  // Create a project; returns it so a picker can file the item right away.
+  async newProject(name: string): Promise<Project | null> {
+    try {
+      const p = await createProjectIpc(name);
+      this.projects = [...this.projects, p].sort((a, b) =>
+        a.name.localeCompare(b.name, undefined, { sensitivity: "base" }),
+      );
+      return p;
+    } catch (e) {
+      this.setFlash(String(e));
+      return null;
+    }
+  }
+
+  async patchProject(id: number, patch: ProjectPatch) {
+    try {
+      const p = await updateProjectIpc(id, patch);
+      this.projects = this.projects
+        .map((x) => (x.id === id ? p : x))
+        .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+    } catch (e) {
+      this.setFlash(String(e));
+    }
+  }
+
+  async setProjectPinned(id: number, pinned: boolean) {
+    await this.patchProject(id, { pinned });
+    this.setFlash(pinned ? "Pinned" : "Unpinned");
+  }
+
+  async removeProject(id: number) {
+    const p = this.projects.find((x) => x.id === id);
+    const ok = await confirm(
+      `"${p?.name ?? "This project"}" will be deleted. Its tasks, notes, blueprints and boards stay, with no project.`,
+      { title: "Delete this project?", kind: "warning" },
+    );
+    if (!ok) return;
+    try {
+      await deleteProjectIpc(id);
+      this.projects = this.projects.filter((x) => x.id !== id);
+      const m: Record<string, number> = {};
+      for (const [k, v] of Object.entries(this.projectLinks)) if (v !== id) m[k] = v;
+      this.projectLinks = m;
+      this.taskRows = this.taskRows.map((t) => (t.projectId === id ? { ...t, projectId: null } : t));
+      if (this.view === "project" && this.selectedProjectId === id) {
+        this.suppressNav = true;
+        try {
+          await this.openProjects();
+        } finally {
+          this.suppressNav = false;
+        }
+      }
+      this.setFlash("Project deleted");
+    } catch (e) {
+      this.setFlash(String(e));
+    }
+  }
+
+  // File an item under a project (or take it out with null). Optimistic.
+  async setProject(kind: ProjectItemKind, id: number, projectId: number | null) {
+    const key = `${kind}:${id}`;
+    const before = this.projectLinks[key] ?? null;
+    if (before === projectId) return;
+    const apply = (pid: number | null) => {
+      const m = { ...this.projectLinks };
+      if (pid === null) delete m[key];
+      else m[key] = pid;
+      this.projectLinks = m;
+      if (kind === "task") {
+        this.taskRows = this.taskRows.map((t) => (t.id === id ? { ...t, projectId: pid } : t));
+      }
+    };
+    apply(projectId);
+    try {
+      await setItemProject(kind, id, projectId);
+    } catch (e) {
+      apply(before);
+      this.setFlash(String(e));
+    }
+  }
+
+  // "New" on a project page: create a note, blueprint or board already filed
+  // under the project (tasks are made in the daily list / planner, then filed).
+  async newInProject(kind: "note" | "blueprint" | "board", projectId: number) {
+    try {
+      if (kind === "note") {
+        await this.newNote(undefined, `Note — ${defaultListTitleForDate(todayIso())}`);
+        const id = this.selectedNote?.id;
+        if (id != null) await this.setProject("note", id, projectId);
+      } else if (kind === "blueprint") {
+        await this.newBlueprint("New blueprint");
+        const id = this.selectedBlueprint?.id;
+        if (id != null) await this.setProject("blueprint", id, projectId);
+      } else {
+        await this.newFeedbackBoard("New board");
+        const id = this.selectedFeedbackBoardId;
+        if (id != null) await this.setProject("board", id, projectId);
+      }
+    } catch (e) {
+      this.setFlash(String(e));
+    }
   }
 }
 
