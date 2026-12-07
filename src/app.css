@@ -3150,3 +3150,87 @@ html.dark .markdown-body .md-bpref-open { color: #a78bfa; }
 @media (prefers-reduced-motion: reduce) {
   .markdown-body .md-slide { transition: none; }
 }
+
+/* ---------------------------------------------------------------------------
+   Work references (Sprint 84): GitHub / Jira / Confluence links → chips (in a
+   sentence), cards (a link alone on its line) and the ```tracker list. One
+   colour per kind via --rc; everything else is neutral.
+   ------------------------------------------------------------------------- */
+.markdown-body .md-ref { --rc: #3f3f46; text-decoration: none; color: inherit; cursor: pointer; }
+.markdown-body .md-ref-jira { --rc: #1d4ed8; }
+.markdown-body .md-ref-doc { --rc: #0369a1; }
+.markdown-body .md-ref-link { --rc: #64748b; }
+html.dark .markdown-body .md-ref { --rc: #d4d4d8; }
+html.dark .markdown-body .md-ref-jira { --rc: #93c5fd; }
+html.dark .markdown-body .md-ref-doc { --rc: #7dd3fc; }
+html.dark .markdown-body .md-ref-link { --rc: #94a3b8; }
+.markdown-body .md-ref svg { width: 100%; height: 100%; display: block; }
+
+/* chip */
+.markdown-body .md-ref-chip {
+  display: inline-flex; align-items: center; gap: 0.32em; max-width: 100%;
+  padding: 0.05em 0.5em 0.05em 0.4em; border-radius: 6px; vertical-align: -0.12em;
+  font-size: 0.88em; font-weight: 600; line-height: 1.45; white-space: nowrap;
+  color: var(--rc);
+  background: color-mix(in srgb, var(--rc) 9%, transparent);
+  border: 1px solid color-mix(in srgb, var(--rc) 22%, transparent);
+  transition: background 0.12s ease;
+}
+.markdown-body .md-ref-chip:hover { background: color-mix(in srgb, var(--rc) 16%, transparent); }
+.markdown-body .md-ref-chip > svg { width: 1em; height: 1em; flex: none; }
+.markdown-body .md-ref-chip-txt { overflow: hidden; text-overflow: ellipsis; }
+.markdown-body .md-ref-chip-sub { font-weight: 500; opacity: 0.72; }
+
+/* cards */
+.markdown-body .md-ref-cards { display: flex; flex-direction: column; gap: 0.55rem; margin: 0.9rem 0; }
+.markdown-body .md-ref-card {
+  display: flex; align-items: center; gap: 0.85rem; max-width: 40rem;
+  padding: 0.75rem 1rem; border-radius: 12px;
+  background: #fff; border: 1px solid rgba(0, 0, 0, 0.1);
+  transition: border-color 0.12s ease, box-shadow 0.12s ease;
+}
+html.dark .markdown-body .md-ref-card { background: #18181b; border-color: rgba(255, 255, 255, 0.12); }
+.markdown-body .md-ref-card:hover {
+  border-color: color-mix(in srgb, var(--accent, #4f46e5) 45%, transparent);
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--accent, #4f46e5) 10%, transparent);
+}
+.markdown-body .md-ref-ic {
+  flex: none; display: grid; place-items: center; width: 2.4rem; height: 2.4rem; padding: 0.6rem;
+  box-sizing: border-box; border-radius: 10px;
+  color: var(--rc); background: color-mix(in srgb, var(--rc) 10%, transparent);
+}
+.markdown-body .md-ref-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.1rem; }
+.markdown-body .md-ref-meta { font-size: 0.76rem; color: rgba(0, 0, 0, 0.5); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html.dark .markdown-body .md-ref-meta { color: rgba(255, 255, 255, 0.5); }
+.markdown-body .md-ref-title { font-size: 1rem; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.markdown-body .md-ref-title.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--rc); }
+.markdown-body .md-ref-go { flex: none; font-size: 0.78rem; font-weight: 600; color: var(--accent, #4f46e5); opacity: 0.8; }
+.markdown-body .md-ref-card:hover .md-ref-go { opacity: 1; }
+
+/* ```tracker */
+.markdown-body .md-tracker {
+  margin: 0.9rem 0; border: 1px solid rgba(0, 0, 0, 0.1); border-radius: 12px; overflow: hidden; background: #fff;
+}
+html.dark .markdown-body .md-tracker { border-color: rgba(255, 255, 255, 0.14); background: #171e29; }
+.markdown-body .md-tracker-row {
+  display: flex; align-items: center; gap: 0.7rem; padding: 0.5rem 0.85rem;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.06); transition: background 0.12s ease;
+}
+html.dark .markdown-body .md-tracker-row { border-bottom-color: rgba(255, 255, 255, 0.07); }
+.markdown-body .md-tracker-row:last-child { border-bottom: 0; }
+.markdown-body .md-tracker-row:hover { background: color-mix(in srgb, var(--accent, #4f46e5) 6%, transparent); }
+.markdown-body .md-tracker-row .md-ref-ic { width: 1.65rem; height: 1.65rem; padding: 0.38rem; border-radius: 7px; }
+.markdown-body .md-tracker-key {
+  flex: none; width: 11.5rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.8rem; font-weight: 600; color: var(--rc);
+}
+.markdown-body .md-tracker-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.9rem; }
+.markdown-body .md-tracker-label.muted { color: rgba(0, 0, 0, 0.42); }
+html.dark .markdown-body .md-tracker-label.muted { color: rgba(255, 255, 255, 0.42); }
+.markdown-body .md-tracker-go { flex: none; color: var(--accent, #4f46e5); opacity: 0; transition: opacity 0.12s ease; }
+.markdown-body .md-tracker-row:hover .md-tracker-go { opacity: 0.8; }
+.markdown-body .md-tracker-group {
+  padding: 0.55rem 0.85rem 0.3rem; font-size: 0.68rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
+  color: rgba(0, 0, 0, 0.45); background: rgba(0, 0, 0, 0.02); border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+}
+html.dark .markdown-body .md-tracker-group { color: rgba(255, 255, 255, 0.45); background: rgba(255, 255, 255, 0.03); border-bottom-color: rgba(255, 255, 255, 0.07); }

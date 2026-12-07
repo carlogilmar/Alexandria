@@ -1176,7 +1176,7 @@
   /* Blocks that render their own anchors (cards, the links / linkchips lists)
      opt out of the generic chip look. */
   .markdown-body
-    :global(a:not(.md-card):not(.md-link-row):not(.md-linkchip)) {
+    :global(a:not(.md-card):not(.md-link-row):not(.md-linkchip):not(.md-ref)) {
     display: inline-block;
     padding: 0 0.5rem;
     border-radius: 0.375rem;
@@ -1191,17 +1191,17 @@
     transition: background 120ms;
   }
   .markdown-body
-    :global(a:not(.md-card):not(.md-link-row):not(.md-linkchip):hover) {
+    :global(a:not(.md-card):not(.md-link-row):not(.md-linkchip):not(.md-ref):hover) {
     background: rgba(37, 99, 235, 0.18);
   }
   :global(html.dark) .markdown-body
-    :global(a:not(.md-card):not(.md-link-row):not(.md-linkchip)) {
+    :global(a:not(.md-card):not(.md-link-row):not(.md-linkchip):not(.md-ref)) {
     color: #60a5fa;
     border-color: rgba(96, 165, 250, 0.35);
     background: rgba(96, 165, 250, 0.12);
   }
   :global(html.dark) .markdown-body
-    :global(a:not(.md-card):not(.md-link-row):not(.md-linkchip):hover) {
+    :global(a:not(.md-card):not(.md-link-row):not(.md-linkchip):not(.md-ref):hover) {
     background: rgba(96, 165, 250, 0.22);
   }
   /* Inline code only — code inside <pre> must NOT get the pill background

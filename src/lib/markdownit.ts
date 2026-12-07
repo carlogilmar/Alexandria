@@ -10,6 +10,7 @@ import { tagHue } from "$lib/badges";
 import { parseStages } from "$lib/stages";
 import type { BlueprintEdge, BlueprintNode, FeedbackColumn, FeedbackCardSummary } from "$lib/ipc";
 import { renderMermaid } from "$lib/mermaid";
+import { addRefLinks, parseRefUrl, refIcon, type RefKind } from "$lib/mdrefs";
 import hljs from "highlight.js/lib/core";
 import elixir from "highlight.js/lib/languages/elixir";
 import erlang from "highlight.js/lib/languages/erlang";
@@ -161,6 +162,11 @@ export function createMarkdownIt(): MarkdownIt {
     if (info === "links" || info.startsWith("links ")) {
       return renderLinks(tokens[idx].content, rawInfo.slice(5).trim(), md);
     }
+    // ```tracker [title] → a list of GitHub / Jira / Confluence (or any http)
+    // links, one per line, each optionally followed by a label (Sprint 84).
+    if (info === "tracker" || info.startsWith("tracker ")) {
+      return renderTracker(tokens[idx].content, rawInfo.slice(7).trim(), md);
+    }
     // ```linkchips [title] → the same links rendered as compact "see also" pills.
     if (info === "linkchips" || info.startsWith("linkchips ")) {
       return renderLinkChips(tokens[idx].content, rawInfo.slice(9).trim(), md);
@@ -260,6 +266,10 @@ export function createMarkdownIt(): MarkdownIt {
 
   // `{{board N}}` → a read-only feedback-board embed (hydrated after render).
   addBoardEmbeds(md);
+
+  // GitHub / Jira / Confluence links (Sprint 84): a bare link in a sentence →
+  // a chip; a line that is only a link (or `[title](link)`) → a card.
+  addRefLinks(md, withSourceRange);
 
   // One delegated listener powers the copy buttons across every surface.
   installCodeCopy();
@@ -1721,6 +1731,61 @@ function renderLinks(source: string, title: string, md: MarkdownIt): string {
     .join("");
   const bar = blockHeader(title || "References", "", `${refs.length}`, md);
   return withImgCopy(`<div class="md-links">${bar}${rows}</div>`);
+}
+
+// ```tracker [title] → one row per link: kind icon · key · label · ↗. A line is
+// `<url> [label]` (a leading `- ` / `* ` / `1. ` is ignored); without a label
+// the row shows what the link says, muted. A line with no link is a small
+// group heading. The header counts PRs / tickets / docs.
+function renderTracker(source: string, title: string, md: MarkdownIt): string {
+  const esc = (s: string) => md.utils.escapeHtml(s);
+  const counts: Record<string, number> = {};
+  const rows: string[] = [];
+  for (const raw of source.split(/\r?\n/)) {
+    const line = raw.trim().replace(/^(?:[-*+]|\d+[.)])\s+/, "");
+    if (!line) continue;
+    const m = /^(https?:\/\/\S+)\s*(.*)$/.exec(line);
+    if (!m) {
+      rows.push(`<div class="md-tracker-group">${md.renderInline(line)}</div>`);
+      continue;
+    }
+    const url = m[1];
+    const label = m[2].trim();
+    const ref = parseRefUrl(url);
+    let kind: RefKind | "link" = "link";
+    let key: string;
+    let fallback: string;
+    if (ref) {
+      kind = ref.kind;
+      key = ref.key;
+      fallback = ref.kind === "jira" ? "Jira ticket" : ref.title;
+    } else {
+      let host = url;
+      try {
+        host = new URL(url).hostname.replace(/^www\./, "");
+      } catch {
+        /* keep the raw url */
+      }
+      key = host;
+      fallback = url.replace(/^https?:\/\//, "");
+    }
+    const group = kind === "pr" ? "PR" : kind === "jira" ? "ticket" : kind === "doc" ? "doc" : kind === "link" ? "link" : kind;
+    counts[group] = (counts[group] ?? 0) + 1;
+    rows.push(
+      `<a class="md-ref md-tracker-row md-ref-${kind}" href="${esc(url)}" title="${esc(url)}">` +
+        `<span class="md-ref-ic">${refIcon(kind)}</span>` +
+        `<span class="md-tracker-key">${esc(key)}</span>` +
+        `<span class="md-tracker-label${label ? "" : " muted"}">${label ? md.renderInline(label) : esc(fallback)}</span>` +
+        `<span class="md-tracker-go">↗</span>` +
+        `</a>`,
+    );
+  }
+  if (rows.length === 0) return "";
+  const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
+  const ORDER = ["PR", "issue", "commit", "ticket", "doc", "link"];
+  const summary = ORDER.filter((g) => counts[g]).map((g) => plural(counts[g], g)).join(" · ");
+  const bar = blockHeader(title || "Tracker", "", summary, md);
+  return withImgCopy(`<div class="md-tracker">${bar}${rows.join("")}</div>`);
 }
 
 // ```linkchips [title] → the same links as compact wrapping "see also" pills

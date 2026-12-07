@@ -86,6 +86,10 @@
     "\n```links Related\n[Weather Pipeline Blueprint](blueprint:1)\n[Message Operations Decoupling](note:21)\n[Weather Pipeline 1st PR Testing Notes](note:24)\n```\n";
   const LINKCHIPS =
     "\n```linkchips See also\n[Weather Pipeline Blueprint](blueprint:1)\n[Message Operations Decoupling](note:21)\n```\n";
+  // ```tracker (Sprint 84): one GitHub / Jira / Confluence link per line, an
+  // optional label after it.
+  const TRACKER =
+    "\n```tracker Work in flight\nhttps://github.com/ORG/REPO/pull/1 What this PR does\nhttps://SITE.atlassian.net/browse/KEY-1 The ticket\nhttps://SITE.atlassian.net/wiki/spaces/SPACE/pages/1/Page+Title\n```\n";
   const STAGES =
     "\n```stages Product Roadmap\n# Discovery\n- User interviews *3: sessions to validate the problem\n- Market scan\n# Design\n- Wireframes\n- Prototype *2\n# Build\n- Frontend *4\n- Backend *3\n- Infra\n# Launch\n- Beta\n- GA *5: public release\n```\n";
   const TIMELINE =
@@ -115,6 +119,7 @@
     { id: "blueprintref", label: "Blueprint card", icon: "◇", cat: "Lists & ideas", keywords: "blueprint reference embed card preview diagram link", snippet: BLUEPRINT_REF },
     { id: "board", label: "Embed a board", icon: "▥", cat: "Lists & ideas", keywords: "board kanban feedback embed reference read-only columns cards", snippet: BOARD },
     { id: "links", label: "Reference list", icon: "🔗", cat: "Lists & ideas", keywords: "links references related entities notes blueprints boards list see also", snippet: LINKS },
+    { id: "tracker", label: "Tracker (PRs, tickets, docs)", icon: "🧭", cat: "Lists & ideas", keywords: "tracker github pull request pr jira ticket confluence doc links work", snippet: TRACKER },
     { id: "linkchips", label: "Reference chips", icon: "🏷", cat: "Lists & ideas", keywords: "links references chips pills see also related compact inline", snippet: LINKCHIPS },
     { id: "workflow", label: "Workflow (steps)", icon: "⛓", cat: "Lists & ideas", keywords: "workflow steps chain process sequence pipeline", snippet: WORKFLOW },
     // — PR blocks —
