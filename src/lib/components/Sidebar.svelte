@@ -233,7 +233,7 @@
     class="mb-3 flex w-full items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold text-white shadow-sm transition-[transform,box-shadow,filter] hover:-translate-y-px hover:shadow-md hover:brightness-105 active:translate-y-0"
     style={`background-image: linear-gradient(135deg, var(--accent, #4f46e5), color-mix(in srgb, var(--accent, #4f46e5) 45%, #7c3aed));${app.view === "hub" ? " box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent, #4f46e5) 35%, transparent), 0 4px 14px rgba(16,22,38,.14);" : ""}`}
     onclick={() => app.openHub()}
-    title="The Hub — your editable knowledge index"
+    title="The Hub — your editable knowledge index (⌘3)"
     use:reveal={{ delay: 55 }}
   >
     <!-- Open-book glyph (knowledge index) — distinct from the "+ New" button. -->
@@ -276,7 +276,7 @@
           type="button"
           class="{navBase} {todayActive ? 'border-blue-500 bg-blue-50 dark:border-blue-500 dark:bg-blue-950' : navOff}"
           onclick={() => (todaysList ? app.select(todaysList.id) : app.newList())}
-          title={todaysList ? `Today's list — ${todaysList.done}/${todaysList.total === 0 ? "—" : todaysList.total} done` : "Create today's list"}
+          title={todaysList ? `Today's list — ${todaysList.done}/${todaysList.total === 0 ? "—" : todaysList.total} done (⌘1)` : "Create today's list"}
           aria-label="Today's list"
         >
           <!-- Day tile: today's date number -->
@@ -291,7 +291,7 @@
           type="button"
           class="{navBase} {plannerActive ? 'border-teal-500 bg-teal-50 dark:border-teal-500 dark:bg-teal-950' : navOff}"
           onclick={() => app.openPlanner()}
-          title="Week planner — Mon–Fri + backlog (⌘0)"
+          title="Week planner — Mon–Fri + backlog (⌘2)"
           aria-label="Week planner"
         >
           <!-- Week glyph: five day columns -->
@@ -306,7 +306,7 @@
 
       <!-- + New — deliberately a quiet dashed OUTLINE so it never reads like
            the filled Hub button above. -->
-      <button type="button" title="Create a new note, blueprint, board… — ⌘2" class="add-btn mb-4 flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-neutral-300 px-2 py-2 text-sm font-medium text-neutral-600 transition-colors hover:border-solid hover:bg-white hover:text-neutral-900 dark:border-neutral-600 dark:text-neutral-300 dark:hover:bg-neutral-800 dark:hover:text-neutral-100" onclick={() => (app.addModalOpen = true)} use:reveal={{ delay: 190 }}>
+      <button type="button" title="Create a new note, blueprint, board…" class="add-btn mb-4 flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-neutral-300 px-2 py-2 text-sm font-medium text-neutral-600 transition-colors hover:border-solid hover:bg-white hover:text-neutral-900 dark:border-neutral-600 dark:text-neutral-300 dark:hover:bg-neutral-800 dark:hover:text-neutral-100" onclick={() => (app.addModalOpen = true)} use:reveal={{ delay: 190 }}>
         <svg viewBox="0 0 20 20" fill="currentColor" class="h-4 w-4" style="color: var(--accent,#4f46e5)"><path fill-rule="evenodd" d="M10 3a1 1 0 011 1v5h5a1 1 0 110 2h-5v5a1 1 0 11-2 0v-5H4a1 1 0 110-2h5V4a1 1 0 011-1z" clip-rule="evenodd" /></svg>
         New…
       </button>
@@ -362,7 +362,7 @@
     {/if}
   </nav>
 
-  <button type="button" class="btn-accent mt-2 flex w-full items-center justify-center gap-2 rounded-lg px-2 py-2 text-[11px] font-semibold uppercase tracking-wide shadow-sm transition-all hover:shadow-md" title="Enter Focus mode / screensaver — ⌘6" onclick={() => app.enterFocus()}>
+  <button type="button" class="btn-accent mt-2 flex w-full items-center justify-center gap-2 rounded-lg px-2 py-2 text-[11px] font-semibold uppercase tracking-wide shadow-sm transition-all hover:shadow-md" title="Enter Focus mode / screensaver — ⌘5" onclick={() => app.enterFocus()}>
     <svg viewBox="0 0 20 20" fill="currentColor" class="h-4 w-4 shrink-0"><path d="M10 2.5l1.6 3.9 4.2.3-3.2 2.7 1 4.1L10 11.9l-3.6 2.3 1-4.1-3.2-2.7 4.2-.3L10 2.5zM4 14.5l.7 1.7 1.8.1-1.4 1.2.5 1.8L4 18.3l-1.6 1 .5-1.8-1.4-1.2 1.8-.1.7-1.7zM16 13l.6 1.4 1.5.1-1.2 1 .4 1.5-1.3-.8-1.3.8.4-1.5-1.2-1 1.5-.1.6-1.4z" /></svg>
     <span>Enter Focus</span>
   </button>

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // "Go to" (Sprint 82): one accent button in the toolbar that opens every
+  // "Go to" (Sprint 82; a hover-open compass circle since Sprint 83): one accent button in the toolbar that opens every
   // destination with a label, a one-line description and its shortcut, plus
   // split view, light/dark and the sidebar colour at its foot. Replaced the
   // TopNav pill of nine unlabelled round icons.
@@ -8,18 +8,30 @@
 
   type Dest = { key: string; label: string; sub: string; sc: string; d: string; go: () => void; active: (v: string) => boolean };
   const DEST: Dest[] = [
-    { key: "home", label: "Home", sub: "Today, jump back in, calendar", sc: "⌘1", d: "M3 9.5 10 4l7 5.5V16a1 1 0 0 1-1 1h-3.5v-4.5h-5V17H4a1 1 0 0 1-1-1z", go: () => app.goHome(true), active: (v) => v === "home" },
+    { key: "home", label: "Home", sub: "Today, jump back in, calendar", sc: "", d: "M3 9.5 10 4l7 5.5V16a1 1 0 0 1-1 1h-3.5v-4.5h-5V17H4a1 1 0 0 1-1-1z", go: () => app.goHome(true), active: (v) => v === "home" },
     { key: "index", label: "Library", sub: "Every note, blueprint and board", sc: "", d: "M4 4h3v12H4zM8.5 4h3v12h-3zM13 5l2.8-.8 2.6 11.3-2.8.8z", go: () => app.openIndex(), active: (v) => v === "index" || v === "blueprints" || v === "feedback" },
     { key: "atlas", label: "The Atlas", sub: "Your knowledge as a map", sc: "", d: "M6 3.5l2.6 1.5v3L6 9.5 3.4 8V5zM14 3.5l2.6 1.5v3L14 9.5 11.4 8V5zM10 10.5l2.6 1.5v3L10 16.5 7.4 15v-3z", go: () => app.openAtlas(), active: (v) => v === "atlas" },
-    { key: "mirror", label: "The Mirror", sub: "Everything you made, over time", sc: "⌘3", d: "M10 3v2M10 15v2M3 10h2M15 10h2M10 7a3 3 0 1 0 0 6 3 3 0 0 0 0-6z", go: () => app.openMirror(), active: (v) => v === "mirror" },
-    { key: "ledger", label: "The Ledger", sub: "Your work, week by week", sc: "⌘9", d: "M3 13h4v3H3zM8 13h4v3H8zM8 9h4v3H8zM13 13h4v3h-4zM13 9h4v3h-4zM13 5h4v3h-4z", go: () => app.openLedger(), active: (v) => v === "ledger" },
-    { key: "activity", label: "Activity", sub: "Your camera check-ins", sc: "⌘4", d: "M3 7a1.5 1.5 0 0 1 1.5-1.5h2L8 4h4l1.5 1.5h2A1.5 1.5 0 0 1 17 7v7.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 3 14.5zM10 8a2.75 2.75 0 1 0 0 5.5A2.75 2.75 0 0 0 10 8z", go: () => app.openActivity(), active: (v) => v === "activity" },
-    { key: "passwords", label: "Passwords", sub: "The encrypted vault", sc: "⌘5", d: "M6 9V7a4 4 0 0 1 8 0v2M5 9h10v8H5z", go: () => app.openPasswords(), active: (v) => v === "passwords" },
+    { key: "mirror", label: "The Mirror", sub: "Everything you made, over time", sc: "", d: "M10 3v2M10 15v2M3 10h2M15 10h2M10 7a3 3 0 1 0 0 6 3 3 0 0 0 0-6z", go: () => app.openMirror(), active: (v) => v === "mirror" },
+    { key: "ledger", label: "The Ledger", sub: "Your work, week by week", sc: "⌘4", d: "M3 13h4v3H3zM8 13h4v3H8zM8 9h4v3H8zM13 13h4v3h-4zM13 9h4v3h-4zM13 5h4v3h-4z", go: () => app.openLedger(), active: (v) => v === "ledger" },
+    { key: "activity", label: "Activity", sub: "Your camera check-ins", sc: "", d: "M3 7a1.5 1.5 0 0 1 1.5-1.5h2L8 4h4l1.5 1.5h2A1.5 1.5 0 0 1 17 7v7.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 3 14.5zM10 8a2.75 2.75 0 1 0 0 5.5A2.75 2.75 0 0 0 10 8z", go: () => app.openActivity(), active: (v) => v === "activity" },
+    { key: "passwords", label: "Passwords", sub: "The encrypted vault", sc: "", d: "M6 9V7a4 4 0 0 1 8 0v2M5 9h10v8H5z", go: () => app.openPasswords(), active: (v) => v === "passwords" },
   ];
 
   let open = $state(false);
   let tints = $state(false);
   let btn = $state<HTMLButtonElement>();
+
+  // Hover opens and closes the menu (Sprint 83). A short grace period on
+  // leave lets the pointer cross the gap to the menu without it closing.
+  let leaveTimer: ReturnType<typeof setTimeout> | undefined;
+  function enter() {
+    clearTimeout(leaveTimer);
+    open = true;
+  }
+  function leave() {
+    clearTimeout(leaveTimer);
+    leaveTimer = setTimeout(close, 220);
+  }
 
   function go(d: Dest) {
     open = false;
@@ -50,26 +62,27 @@
 
 <svelte:window onkeydown={onKey} />
 
-<div class="relative">
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div class="relative" onmouseenter={enter} onmouseleave={leave}>
   <button
     bind:this={btn}
     type="button"
     class="goto"
+    class:open
     aria-haspopup="menu"
     aria-expanded={open}
-    onclick={() => (open ? close() : (open = true))}
+    aria-label="Go to"
+    title="Go to"
+    onclick={() => (open ? close() : enter())}
   >
-    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" class="h-[15px] w-[15px]">
-      <path d="M3 3h6v6H3zM11 3h6v6h-6zM3 11h6v6H3zM11 11h6v6h-6z" />
-    </svg>
-    Go to
-    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-3 w-3 transition-transform" class:rotate-180={open}>
-      <path d="M6 8l4 4 4-4" />
+    <!-- compass -->
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" class="needle h-[18px] w-[18px]">
+      <circle cx="10" cy="10" r="7.25" />
+      <path d="M12.9 7.1 11.1 11.1 7.1 12.9 8.9 8.9z" fill="currentColor" />
     </svg>
   </button>
 
   {#if open}
-    <button type="button" class="fixed inset-0 z-40 cursor-default" aria-label="Close menu" onclick={close}></button>
     <div class="menu" role="menu">
       <div class="grid grid-cols-2 gap-1">
         {#each DEST as d (d.key)}
@@ -87,7 +100,7 @@
       </div>
 
       <div class="foot">
-        <button type="button" class="fbtn" class:on={app.splitOpen} onclick={() => { app.toggleSplit(); close(); }} title="Split view — ⌘7">
+        <button type="button" class="fbtn" class:on={app.splitOpen} onclick={() => { app.toggleSplit(); close(); }} title="Split view">
           <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" class="h-4 w-4"><rect x="2.5" y="4" width="15" height="12" rx="2" /><line x1="11.5" y1="4" x2="11.5" y2="16" /></svg>
           Split view
         </button>
@@ -109,7 +122,7 @@
               <span class="truncate">{t.label}</span>
             </button>
           {/each}
-          <button type="button" class="tint surprise" onclick={() => theme.randomSidebarTint()} title="Random — ⌘8">Surprise me</button>
+          <button type="button" class="tint surprise" onclick={() => theme.randomSidebarTint()} title="Random sidebar colour">Surprise me</button>
         </div>
       {/if}
     </div>
@@ -118,17 +131,21 @@
 
 <style>
   .goto {
-    height: 32px; display: inline-flex; align-items: center; gap: 7px; padding: 0 12px; border: 0; border-radius: 9px;
-    font-size: 13px; font-weight: 600; color: #fff; background: var(--accent);
+    width: 34px; height: 34px; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 0;
+    border-radius: 9999px; color: #fff; background: var(--accent);
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent);
-    transition: filter 0.15s;
+    transition: filter 0.15s, box-shadow 0.15s;
   }
-  .goto:hover { filter: brightness(1.08); }
+  .goto:hover, .goto.open { filter: brightness(1.08); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 30%, transparent); }
+  .needle { transition: transform 0.35s cubic-bezier(0.3, 1.4, 0.5, 1); }
+  .goto.open .needle { transform: rotate(90deg); }
   .menu {
     position: absolute; right: 0; top: calc(100% + 8px); z-index: 50; width: 440px; padding: 8px; border-radius: 14px;
     background: #fff; border: 1px solid #e4e4e7; box-shadow: 0 18px 44px rgba(0, 0, 0, 0.16);
     animation: pop 0.14s ease-out both;
   }
+  /* an invisible bridge over the gap so hovering across it keeps the menu open */
+  .menu::before { content: ""; position: absolute; left: 0; right: 0; top: -10px; height: 10px; }
   :global(.dark) .menu { background: #18181b; border-color: #2e2e33; box-shadow: 0 18px 44px rgba(0, 0, 0, 0.5); }
   .item {
     display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 0; border-radius: 9px; text-align: left;
@@ -157,5 +174,5 @@
   .tint.on { background: color-mix(in srgb, var(--accent) 14%, transparent); font-weight: 600; }
   .tint.surprise { grid-column: 1 / -1; justify-content: center; margin-top: 4px; border: 1px dashed #d4d4d8; color: #6b6b73; }
   @keyframes pop { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
-  @media (prefers-reduced-motion: reduce) { .menu { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { .menu, .needle { animation: none; transition: none; } }
 </style>

@@ -7,16 +7,11 @@
     {
       title: "Shortcuts (Stream Deck friendly)",
       items: [
-        { keys: "⌘ 1", label: "Home" },
-        { keys: "⌘ 2", label: "Add — create a new entity" },
-        { keys: "⌘ 3", label: "The Mirror — a portrait of your library" },
-        { keys: "⌘ 4", label: "Activity — your camera check-ins" },
-        { keys: "⌘ 5", label: "Passwords — encrypted vault" },
-        { keys: "⌘ 6", label: "Screensaver — Focus mode" },
-        { keys: "⌘ 7", label: "Split view — reference pane" },
-        { keys: "⌘ 8", label: "Random sidebar theme" },
-        { keys: "⌘ 9", label: "The Ledger — your work, week by week" },
-        { keys: "⌘ 0", label: "Week planner — plan Mon–Fri + backlog" },
+        { keys: "⌘ 1", label: "Today's list" },
+        { keys: "⌘ 2", label: "Week planner — plan Mon–Fri + backlog" },
+        { keys: "⌘ 3", label: "The Hub — your knowledge index" },
+        { keys: "⌘ 4", label: "The Ledger — your work, week by week" },
+        { keys: "⌘ 5", label: "Focus mode — screensaver of today" },
       ],
     },
     {

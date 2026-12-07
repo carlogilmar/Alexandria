@@ -30,33 +30,33 @@
 
   // Destinations — double as the nav legend (label + what-it-is + shortcut).
   const destinations: Item[] = [
-    { key: "go-home", group: "Go to", label: "Home", sub: "Today & your activity over time", hint: "⌘1", run: () => app.goHome(true) },
+    { key: "go-home", group: "Go to", label: "Home", sub: "Today & your activity over time", run: () => app.goHome(true) },
     { key: "go-index", group: "Go to", label: "Library", sub: "All your notes, blueprints & boards", run: () => app.openIndex() },
-    { key: "go-mirror", group: "Go to", label: "The Mirror", sub: "A data-portrait of your whole library", hint: "⌘3", run: () => app.openMirror() },
+    { key: "go-mirror", group: "Go to", label: "The Mirror", sub: "A data-portrait of your whole library", run: () => app.openMirror() },
     { key: "go-feedback", group: "Go to", label: "Feedback", sub: "Kanban boards", run: () => app.openFeedback() },
-    { key: "go-activity", group: "Go to", label: "Activity", sub: "Your camera check-ins", hint: "⌘4", run: () => app.openActivity() },
-    { key: "go-ledger", group: "Go to", label: "The Ledger", sub: "Your finished work, week by week", hint: "⌘9", run: () => app.openLedger() },
-    { key: "go-planner", group: "Go to", label: "Week planner", sub: "Plan tasks across the week (Mon–Fri) + backlog", hint: "⌘0", run: () => app.openPlanner() },
-    { key: "go-hub", group: "Go to", label: "The Hub", sub: "Your editable knowledge index (hero + tabs)", run: () => app.openHub() },
+    { key: "go-activity", group: "Go to", label: "Activity", sub: "Your camera check-ins", run: () => app.openActivity() },
+    { key: "go-ledger", group: "Go to", label: "The Ledger", sub: "Your finished work, week by week", hint: "⌘4", run: () => app.openLedger() },
+    { key: "go-planner", group: "Go to", label: "Week planner", sub: "Plan tasks across the week (Mon–Fri) + backlog", hint: "⌘2", run: () => app.openPlanner() },
+    { key: "go-hub", group: "Go to", label: "The Hub", sub: "Your editable knowledge index (hero + tabs)", hint: "⌘3", run: () => app.openHub() },
     { key: "go-atlas", group: "Go to", label: "The Atlas", sub: "A hexagon map of your notes, blueprints and boards", run: () => app.openAtlas() },
     { key: "go-blueprints", group: "Go to", label: "Blueprints", sub: "Design canvases for planning software", run: () => app.openBlueprints() },
-    { key: "go-passwords", group: "Go to", label: "Passwords", sub: "Encrypted on-device site passwords", hint: "⌘5", run: () => app.openPasswords() },
+    { key: "go-passwords", group: "Go to", label: "Passwords", sub: "Encrypted on-device site passwords", run: () => app.openPasswords() },
   ];
 
   const actions: Item[] = [
-    { key: "add-entity", group: "Create", label: "Add — new entity…", sub: "Open the new-entity picker", hint: "⌘2", run: () => (app.addModalOpen = true) },
+    { key: "add-entity", group: "Create", label: "Add — new entity…", sub: "Open the new-entity picker", run: () => { app.addModalOpen = true; } },
     { key: "new-note", group: "Create", label: "New note", run: () => app.newEntity("note", "") },
     { key: "new-board", group: "Create", label: "New feedback board", run: () => app.newFeedbackBoard("New board") },
     { key: "new-list", group: "Create", label: "Create today's list", run: () => app.newList() },
     { key: "backlog", group: "Go to", label: "Backlog", sub: "Unscheduled tasks, not tied to a day", run: () => app.openBacklog() },
-    { key: "focus", group: "Settings", label: "Enter Focus mode (screensaver)", sub: "Animated screensaver of today's list", hint: "⌘6", run: () => app.enterFocus() },
-    { key: "split", group: "Settings", label: "Toggle split view", sub: "A reference pane beside the editor", hint: "⌘7", run: () => app.toggleSplit() },
-    { key: "random-theme", group: "Settings", label: "Random sidebar theme", hint: "⌘8", run: () => theme.randomSidebarTint() },
+    { key: "focus", group: "Settings", label: "Enter Focus mode (screensaver)", sub: "Animated screensaver of today's list", hint: "⌘5", run: () => app.enterFocus() },
+    { key: "split", group: "Settings", label: "Toggle split view", sub: "A reference pane beside the editor", run: () => app.toggleSplit() },
+    { key: "random-theme", group: "Settings", label: "Random sidebar theme", run: () => theme.randomSidebarTint() },
     { key: "lock-vault", group: "Settings", label: "Lock passwords vault", run: () => app.lockVault() },
     { key: "theme", group: "Settings", label: "Toggle theme (light / dark / system)", run: () => theme.cycle() },
     { key: "sidebar", group: "Settings", label: "Toggle sidebar", run: () => app.toggleSidebar() },
-    { key: "fmt", group: "Help", label: "Formatting reference", run: () => (app.formattingHelpOpen = true) },
-    { key: "shortcuts", group: "Help", label: "Keyboard shortcuts", hint: "?", run: () => (app.helpOpen = true) },
+    { key: "fmt", group: "Help", label: "Formatting reference", run: () => { app.formattingHelpOpen = true; } },
+    { key: "shortcuts", group: "Help", label: "Keyboard shortcuts", hint: "?", run: () => { app.helpOpen = true; } },
   ];
 
   // Entities pulled from already-loaded store state (no backend round-trip).

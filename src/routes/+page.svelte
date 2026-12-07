@@ -166,9 +166,9 @@
     return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
   }
 
-  // A deliberately small, Stream-Deck-friendly shortcut set (Sprint 65). Only
-  // ⌘1–⌘8 map to the eight "important feature" actions; ⌘K (palette), Esc
-  // (dismiss) and ? (help) are the only other keys the app claims.
+  // A deliberately small shortcut set (Sprint 83): ⌘1–⌘5 open the five things
+  // used every day (Today, Week, Hub, Ledger, Focus); ⌘\ toggles the sidebar,
+  // ⌘K (palette), Esc (dismiss) and ? (help) are the only other keys claimed.
   // macOS Dock badge (Sprint 79): open tasks in this week's Mon–Fri lists,
   // shown on the app icon. Cleared at zero. Best-effort (no-op in a browser).
   $effect(() => {
@@ -206,47 +206,27 @@
       return;
     }
 
-    // ⌘1–⌘8 — the eight feature shortcuts.
+    // ⌘1–⌘5 — the five daily shortcuts (Sprint 83).
     switch (e.key) {
-      case "1": // Home
+      case "1": // Today's list
         e.preventDefault();
-        app.goHome(true);
+        app.openTodayList();
         break;
-      case "2": // Add — new entity picker
+      case "2": // Week planner
         e.preventDefault();
-        app.addModalOpen = true;
+        app.openPlanner();
         break;
-      case "3": // The Mirror
+      case "3": // The Hub
         e.preventDefault();
-        app.openMirror();
+        app.openHub();
         break;
-      case "4": // Activity
-        e.preventDefault();
-        app.openActivity();
-        break;
-      case "5": // Passwords vault
-        e.preventDefault();
-        app.openPasswords();
-        break;
-      case "6": // Screensaver (Focus mode)
-        e.preventDefault();
-        app.enterFocus();
-        break;
-      case "7": // Split view
-        e.preventDefault();
-        app.toggleSplit();
-        break;
-      case "8": // Random sidebar theme
-        e.preventDefault();
-        theme.randomSidebarTint();
-        break;
-      case "9": // The Ledger
+      case "4": // The Ledger
         e.preventDefault();
         app.openLedger();
         break;
-      case "0": // Week planner
+      case "5": // Focus mode (screensaver)
         e.preventDefault();
-        app.openPlanner();
+        app.enterFocus();
         break;
       case "\\": // Show / hide the sidebar (Sprint 79)
         e.preventDefault();

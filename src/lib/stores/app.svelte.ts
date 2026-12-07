@@ -654,7 +654,7 @@ class AppStore {
       (l) => l.date === today && !l.archived,
     );
     if (candidates.length === 0) {
-      this.setFlash("No list for today yet — ⌘N to create one");
+      this.setFlash("No list for today yet — create it with the sidebar's Today button");
       return;
     }
     const list = candidates.reduce((a, b) => (b.id < a.id ? b : a));
