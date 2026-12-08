@@ -307,6 +307,17 @@
         <span class="flex-1 text-left">Search</span>
         <kbd class="rounded-[5px] border border-neutral-200 bg-white px-1.5 text-[11px] font-semibold text-neutral-500 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-400">⌘K</kbd>
       </button>
+      <button
+        type="button"
+        class="grid h-[38px] w-[38px] place-items-center rounded-full border transition-colors {app.splitOpen ? 'border-transparent text-white' : 'border-neutral-200 bg-white text-neutral-500 hover:text-neutral-800 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-400 dark:hover:text-neutral-100'}"
+        style={app.splitOpen ? "background: var(--accent)" : ""}
+        title={app.splitOpen ? "Close split view" : "Split view — a reference beside what you're editing"}
+        aria-label="Split view"
+        aria-pressed={app.splitOpen}
+        onclick={() => app.toggleSplit()}
+      >
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" class="h-4 w-4"><rect x="2.5" y="4" width="15" height="12" rx="2" /><line x1="11.5" y1="4" x2="11.5" y2="16" /></svg>
+      </button>
       <GoToMenu />
     </div>
     <div bind:this={mainRow} class="flex min-h-0 flex-1" class:select-none={dragging}>

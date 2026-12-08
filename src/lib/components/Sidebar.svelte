@@ -194,6 +194,7 @@
 
 <aside
   class="relative isolate flex h-screen w-60 shrink-0 flex-col overflow-hidden border-r px-3 pb-2 pt-12"
+  class:fx-bauhaus={theme.sidebarFx === "bauhaus"}
   class:dark={theme.isSidebarDark}
   style="background-color: var(--sidebar-bg); border-color: var(--sidebar-border);"
   data-tauri-drag-region
@@ -229,7 +230,7 @@
   <button
     type="button"
     class="mb-3 flex w-full items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold text-white shadow-sm transition-[transform,box-shadow,filter] hover:-translate-y-px hover:shadow-md hover:brightness-105 active:translate-y-0"
-    style={`background-image: linear-gradient(135deg, var(--accent, #4f46e5), color-mix(in srgb, var(--accent, #4f46e5) 45%, #7c3aed));${app.view === "hub" ? " box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent, #4f46e5) 35%, transparent), 0 4px 14px rgba(16,22,38,.14);" : ""}`}
+    style={`background-image: linear-gradient(135deg, var(--accent, #4f46e5), var(--hub-to, color-mix(in srgb, var(--accent, #4f46e5) 45%, #7c3aed)));${app.view === "hub" ? " box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent, #4f46e5) 35%, transparent), 0 4px 14px rgba(16,22,38,.14);" : ""}`}
     onclick={() => app.openHub()}
     title="The Hub — your editable knowledge index (⌘3)"
     use:reveal={{ delay: 55 }}
@@ -409,7 +410,9 @@
      -webkit- prefix, required by Tauri's WKWebView) stops the stray
      highlight while dragging. `grab`/`grabbing` cursors signal draggability. */
   .pin-row {
-    cursor: grab;
+    /* the pointing hand: rows open on click; the grab hand shows only while
+       a row is being dragged to reorder */
+    cursor: pointer;
     touch-action: none;
     -webkit-user-select: none;
     user-select: none;
@@ -418,6 +421,7 @@
   .pin-row:hover { background: rgba(120, 120, 120, 0.12); }
   .pin-row.selected { background: rgba(59, 130, 246, 0.16); }
   .pin-row.dragging {
+    cursor: grabbing;
     background: var(--sidebar-bg, rgba(30, 30, 30, 0.9));
     box-shadow: 0 8px 22px rgba(0, 0, 0, 0.35);
     transform: scale(1.02);
@@ -440,4 +444,15 @@
     .add-btn svg { transition: none; }
   }
 
+  /* Bauhaus (Sprint 84): the shapes run behind the menu, so each pinned row
+     sits on a white card to stay readable, and New… is a solid blue button
+     (the theme's second colour; Enter Focus is the red one). */
+  .fx-bauhaus .pin-row { background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08); margin-bottom: 3px; }
+  .fx-bauhaus .pin-row:hover { background: #f4f4f5; }
+  .fx-bauhaus .pin-row.selected { background: #e8efff; }
+  .fx-bauhaus .add-btn {
+    background: var(--accent-2); color: #fff; border-style: solid; border-color: transparent;
+    box-shadow: 0 2px 6px color-mix(in srgb, var(--accent-2) 35%, transparent);
+  }
+  .fx-bauhaus .add-btn:hover { background: color-mix(in srgb, var(--accent-2) 88%, #000); color: #fff; }
 </style>

@@ -6,11 +6,13 @@
   //
   //   fireworks     — periodic starbursts (core flash + radiating sparks)
   //   meteor        — a slow starfield crossed by shooting-star streaks
+  //   bauhaus       — flat red / blue / mustard shapes on cream (LIGHT surface)
+  //   ripple        — a dot field pulsing outward in orange / sky / rose rings
   //
   // Reduced-motion → one calm static frame, no animation. Re-inits when `fx`
   // changes; tears down its rAF + ResizeObserver on destroy.
 
-  let { fx }: { fx: "fireworks" | "meteor" } = $props();
+  let { fx }: { fx: "fireworks" | "meteor" | "bauhaus" | "ripple" } = $props();
 
   let canvas: HTMLCanvasElement;
 
@@ -133,6 +135,119 @@
       } else {
         raf = requestAnimationFrame(frame);
       }
+    }
+
+    // ------------------------------------------------------------------ //
+    else if (mode === "bauhaus") {
+      // Bauhaus (Sprint 84) — a LIGHT surface: flat red, blue and mustard
+      // shapes that float, turn and breathe on cream. Each motion is a slow
+      // back-and-forth (ease-in-out, like CSS `alternate`).
+      const RED = "#e63946", BLUE = "#1d4ed8", MUSTARD = "#e9a426", INK = "#1f2328";
+      const swing = (t: number, secs: number, delay = 0) =>
+        (1 - Math.cos((2 * Math.PI * (t / 1000 + delay)) / (2 * secs))) / 2;
+      const lerp = (a: number, b: number, p: number) => a + (b - a) * p;
+      const frame = (t: number) => {
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = "#f3eee4";
+        ctx.fillRect(0, 0, W, H);
+        // big red circle, top right, drifting
+        let p = swing(t, 9);
+        ctx.fillStyle = RED;
+        ctx.beginPath();
+        ctx.arc(W - 35 + lerp(-18, 14, p), 39 + lerp(6, 34, p), 85, 0, 6.2832);
+        ctx.fill();
+        // black bar across the middle, sliding at an angle
+        p = swing(t, 11);
+        ctx.save();
+        ctx.translate(W / 2 + lerp(-30, 30, p), H * 0.46);
+        ctx.rotate(-Math.PI / 6);
+        ctx.fillStyle = INK;
+        ctx.fillRect(-160, -5, 320, 10);
+        ctx.restore();
+        // blue half-circle, left, turning on its flat edge
+        ctx.save();
+        ctx.translate(31, H * 0.3 + 65);
+        ctx.rotate(((t / 1000) / 26) * 6.2832);
+        ctx.fillStyle = BLUE;
+        ctx.beginPath();
+        ctx.arc(0, 0, 65, Math.PI, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+        // mustard square, right, rising and tipping
+        p = swing(t, 7);
+        ctx.save();
+        ctx.translate(W - 18 - 32, H * 0.78 - 32 - lerp(0, 40, p));
+        ctx.rotate(lerp(0, Math.PI / 2, p));
+        ctx.fillStyle = MUSTARD;
+        ctx.fillRect(-32, -32, 64, 64);
+        ctx.restore();
+        // blue ring, bottom left, breathing
+        p = swing(t, 5);
+        ctx.strokeStyle = BLUE;
+        ctx.lineWidth = 10;
+        ctx.beginPath();
+        ctx.arc(24 + 43, H * 0.94 - 43, 38 * lerp(0.85, 1.15, p), 0, 6.2832);
+        ctx.stroke();
+        // red triangle, bottom, drifting
+        p = swing(t, 9, 4);
+        const tx = W * 0.6 + lerp(-18, 14, p), ty = H + 30 - 60 + lerp(6, 34, p) - 34;
+        ctx.fillStyle = RED;
+        ctx.beginPath();
+        ctx.moveTo(tx, ty);
+        ctx.lineTo(tx + 30, ty + 60);
+        ctx.lineTo(tx - 30, ty + 60);
+        ctx.closePath();
+        ctx.fill();
+        ctx.globalAlpha = 1;
+        if (!reduce) raf = requestAnimationFrame(frame);
+      };
+      if (reduce) frame(0);
+      else raf = requestAnimationFrame(frame);
+    }
+
+    // ------------------------------------------------------------------ //
+    else if (mode === "ripple") {
+      // Ripple (Sprint 84, the "Ember" colours) — a dot field pulsing outward
+      // in orange / sky / rose rings from a point low in the rail. The dots
+      // fade out toward the top so the menu text stays readable.
+      const COLS = ["#f97316", "#0ea5e9", "#f43f5e"];
+      const GAP = 15;
+      type Dot = { x: number; y: number; c: string; delay: number; fade: number };
+      let dots: Dot[] = [];
+      let builtFor = "";
+      const build = () => {
+        dots = [];
+        const cx = W * 0.62, cy = H * 0.75;
+        for (let x = 9; x < W; x += GAP) {
+          for (let y = 9; y < H; y += GAP) {
+            const dist = Math.hypot(x - cx, y - cy);
+            const v = y / H;
+            const fade = v < 0.35 ? 0.18 + (v / 0.35) * 0.12 : v < 0.75 ? 0.3 + ((v - 0.35) / 0.4) * 0.7 : 1;
+            dots.push({ x, y, c: COLS[Math.floor(dist / 55) % 3], delay: dist * 6, fade });
+          }
+        }
+        builtFor = `${W}x${H}`;
+      };
+      const frame = (t: number) => {
+        if (builtFor !== `${W}x${H}`) build();
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = "#111418";
+        ctx.fillRect(0, 0, W, H);
+        for (const d of dots) {
+          const ph = (((t - d.delay) % 3400) + 3400) % 3400 / 3400;
+          const k = (1 - Math.cos(ph * 6.2832)) / 2; // 0 → 1 → 0
+          ctx.globalAlpha = (0.15 + 0.55 * k) * d.fade;
+          ctx.fillStyle = d.c;
+          ctx.beginPath();
+          ctx.arc(d.x, d.y, 2.3 * (0.55 + 0.8 * k), 0, 6.2832);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+        if (!reduce) raf = requestAnimationFrame(frame);
+      };
+      if (reduce) frame(1700);
+      else raf = requestAnimationFrame(frame);
     }
 
     // ------------------------------------------------------------------ //

@@ -473,15 +473,15 @@
       <div class="flex items-center gap-3 text-[11px] text-neutral-400 dark:text-neutral-500">
         <span class="inline-flex items-center gap-1">
           Less
-          <span class="inline-block h-2.5 w-2.5 rounded-sm bg-neutral-200 dark:bg-neutral-800"></span>
-          <span class="inline-block h-2.5 w-2.5 rounded-sm bg-emerald-200 dark:bg-emerald-900"></span>
-          <span class="inline-block h-2.5 w-2.5 rounded-sm bg-emerald-300 dark:bg-emerald-700"></span>
-          <span class="inline-block h-2.5 w-2.5 rounded-sm bg-emerald-500 dark:bg-emerald-600"></span>
-          <span class="inline-block h-2.5 w-2.5 rounded-sm bg-emerald-600 dark:bg-emerald-400"></span>
+          <span class="cal l0 inline-block h-2.5 w-2.5 rounded-sm"></span>
+          <span class="cal l1 inline-block h-2.5 w-2.5 rounded-sm"></span>
+          <span class="cal l2 inline-block h-2.5 w-2.5 rounded-sm"></span>
+          <span class="cal l3 inline-block h-2.5 w-2.5 rounded-sm"></span>
+          <span class="cal l4 inline-block h-2.5 w-2.5 rounded-sm"></span>
           More
         </span>
-        <span class="inline-flex items-center gap-1"><span class="inline-block h-2.5 w-2.5 rounded-sm bg-indigo-300 dark:bg-indigo-500/70"></span> planned</span>
-        <span class="inline-flex items-center gap-1"><span class="inline-block h-2.5 w-2.5 rounded-sm ring-2 ring-blue-500"></span> today</span>
+        <span class="inline-flex items-center gap-1"><span class="cal planned inline-block h-2.5 w-2.5 rounded-sm"></span> planned</span>
+        <span class="inline-flex items-center gap-1"><span class="cal today inline-block h-2.5 w-2.5 rounded-sm"></span> today</span>
       </div>
     </div>
 
@@ -498,27 +498,8 @@
             <button
               type="button"
               aria-label={cellLabel(cell)}
-              class="h-3 w-3 rounded-sm transition-transform hover:scale-125"
-              class:bg-transparent={cell.state === "future-empty"}
-              class:ring-1={cell.state === "future-empty"}
-              class:ring-inset={cell.state === "future-empty"}
-              class:ring-neutral-300={cell.state === "future-empty"}
-              class:dark:ring-neutral-600={cell.state === "future-empty"}
-              class:bg-indigo-300={cell.state === "future-planned"}
-              class:dark:bg-indigo-500={cell.state === "future-planned"}
-              class:bg-neutral-200={cell.state === "past" && cell.level === 0}
-              class:dark:bg-neutral-800={cell.state === "past" && cell.level === 0}
-              class:bg-emerald-200={cell.state === "past" && cell.level === 1}
-              class:dark:bg-emerald-900={cell.state === "past" && cell.level === 1}
-              class:bg-emerald-300={cell.state === "past" && cell.level === 2}
-              class:dark:bg-emerald-700={cell.state === "past" && cell.level === 2}
-              class:bg-emerald-500={cell.state === "past" && cell.level === 3}
-              class:dark:bg-emerald-600={cell.state === "past" && cell.level === 3}
-              class:bg-emerald-600={cell.state === "past" && cell.level === 4}
-              class:dark:bg-emerald-400={cell.state === "past" && cell.level === 4}
-              class:ring-2={cell.date === today}
-              class:ring-blue-500={cell.date === today}
-              class:dark:ring-blue-400={cell.date === today}
+              class="cal {cell.state === 'past' ? `l${cell.level}` : cell.state === 'future-planned' ? 'planned' : 'empty'} h-3 w-3 rounded-sm transition-transform hover:scale-125"
+              class:today={cell.date === today}
               onmouseenter={(e) => showTip(e, cell)}
               onmouseleave={() => (tip = null)}
               onfocus={(e) => showTip(e, cell)}
@@ -556,6 +537,24 @@
 </main>
 
 <style>
+  /* Activity calendar (Sprint 84): the theme's colours, not a fixed green.
+     Activity steps up in the accent; planned days use the second colour. */
+  .cal.l0 { background: #e5e5e5; }
+  :global(.dark) .cal.l0 { background: #262626; }
+  .cal.l1 { background: color-mix(in srgb, var(--accent) 22%, #fff); }
+  .cal.l2 { background: color-mix(in srgb, var(--accent) 45%, #fff); }
+  .cal.l3 { background: color-mix(in srgb, var(--accent) 75%, #fff); }
+  .cal.l4 { background: var(--accent); }
+  :global(.dark) .cal.l1 { background: color-mix(in srgb, var(--accent) 28%, #171717); }
+  :global(.dark) .cal.l2 { background: color-mix(in srgb, var(--accent) 50%, #171717); }
+  :global(.dark) .cal.l3 { background: color-mix(in srgb, var(--accent) 75%, #171717); }
+  :global(.dark) .cal.l4 { background: color-mix(in srgb, var(--accent) 90%, #fff); }
+  .cal.planned { background: color-mix(in srgb, var(--accent-2, var(--accent)) 45%, #fff); }
+  :global(.dark) .cal.planned { background: color-mix(in srgb, var(--accent-2, var(--accent)) 55%, #171717); }
+  .cal.empty { background: transparent; box-shadow: inset 0 0 0 1px #d4d4d4; }
+  :global(.dark) .cal.empty { box-shadow: inset 0 0 0 1px #525252; }
+  .cal.today { box-shadow: 0 0 0 2px var(--accent-2, var(--accent)); }
+
   /* The checkmark pops when a task is completed (each insert replays it). */
   .hcheck { animation: hcheck-pop 0.25s cubic-bezier(0.22, 1, 0.36, 1); }
   @keyframes hcheck-pop {
