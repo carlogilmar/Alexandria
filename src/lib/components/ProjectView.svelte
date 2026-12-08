@@ -1,8 +1,10 @@
 <script lang="ts">
   // A project page (Sprint 83): a header band in the theme accent (name,
-  // status, colour, brief, the weekly bricks of finished work), its WORK (in
-  // progress, to do with how long each has waited, recently done) and its
-  // material (notes, blueprints, boards, each with ＋ to create one inside it).
+  // status, colour, brief), then two tabs. OVERVIEW (the default) is the
+  // material — notes, blueprints and boards as cards, each section with ＋ to
+  // attach existing ones. TASKS is the work list (in progress, to do with how
+  // long each has waited, recently done) with the weekly bricks. Tasks are
+  // secondary here: they're made and done in Today / the Week planner.
   import { app } from "$lib/stores/app.svelte";
   import type { Project, ProjectItemKind, TaskRow } from "$lib/ipc";
   import { taskTitleHtml } from "$lib/tasktime";
@@ -44,6 +46,20 @@
       : [],
   );
   let showAllDone = $state(false);
+  let tab = $state<"overview" | "tasks">("overview");
+  let openCount = $derived(wip.length + todo.length);
+  // Overview: one filter over every title; each section shows its latest few
+  // until expanded (a filter shows every match).
+  const PEEK = 8;
+  let find = $state("");
+  let expanded = $state<Record<string, boolean>>({});
+  let q = $derived(find.trim().toLowerCase());
+  function shown<T extends { title: string; at: string }>(kind: string, items: T[]): { list: T[]; total: number } {
+    const all = [...items]
+      .filter((x) => !q || (x.title || "untitled").toLowerCase().includes(q))
+      .sort((a, b) => (a.at < b.at ? 1 : -1));
+    return { list: q || expanded[kind] ? all : all.slice(0, PEEK), total: all.length };
+  }
   let doneShown = $derived(showAllDone ? done : done.slice(0, 6));
 
   const WEEKS = 18;
@@ -203,6 +219,13 @@
     const d = parseSqlUtc(t.completedAt);
     return d ? d.toLocaleDateString(undefined, { month: "short", day: "numeric" }) : dayLabel(t);
   }
+  function noteDay(date: string): string {
+    const d = new Date(date + "T00:00:00");
+    return isNaN(d.getTime()) ? "" : d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+  }
+  function count(n: number, noun: string): string {
+    return `${n} ${noun}${n === 1 ? "" : "s"}`;
+  }
   function edited(s: string): string {
     const d = parseSqlUtc(s);
     return d ? agoText(d.getTime()) : "";
@@ -311,35 +334,40 @@
 
           <div class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-neutral-500 dark:text-neutral-400">
             <span>Since {since}</span>
-            <span><b>{c.tasks.length}</b> tasks</span>
-            <span><b>{c.notes.length}</b> notes</span>
-            <span><b>{c.blueprints.length}</b> blueprints</span>
-            <span><b>{c.boards.length}</b> boards</span>
-          </div>
-        </div>
-
-        <!-- weekly bricks -->
-        <div class="bricks">
-          <div class="flex justify-between text-[11px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
-            <span>Done per week</span><span class="font-medium normal-case tracking-normal text-neutral-400">hollow = still open</span>
-          </div>
-          <div class="cols">
-            {#each weeks as w, i (i)}
-              <div class="col" title="Week of {w.monday.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}: {w.done} done{w.open + w.stale ? `, ${w.open + w.stale} open` : ''}">
-                {#each Array(w.done) as _, k (k)}<span class="b" style:height="{Math.min(8, 96 / tallest - 2)}px"></span>{/each}
-                {#each Array(w.open) as _, k (k)}<span class="b open" style:height="{Math.min(8, 96 / tallest - 2)}px"></span>{/each}
-                {#each Array(w.stale) as _, k (k)}<span class="b stale" style:height="{Math.min(8, 96 / tallest - 2)}px"></span>{/each}
-                {#if w.done + w.open + w.stale === 0}<span class="b none"></span>{/if}
-              </div>
-            {/each}
-          </div>
-          <div class="months">
-            {#each monthLabels as m (m.i)}<span style:left="{(m.i / WEEKS) * 100}%">{m.label}</span>{/each}
+            <span><b>{c.notes.length}</b> {c.notes.length === 1 ? "note" : "notes"}</span>
+            <span><b>{c.blueprints.length}</b> {c.blueprints.length === 1 ? "blueprint" : "blueprints"}</span>
+            <span><b>{c.boards.length}</b> {c.boards.length === 1 ? "board" : "boards"}</span>
           </div>
         </div>
       </section>
 
-      <div class="grid grid-cols-1 gap-6 lg:grid-cols-[1.45fr_1fr]">
+      <!-- tabs: the material first, tasks one click away -->
+      <div class="tabs" role="tablist" aria-label="Project content">
+        <button type="button" role="tab" class="tab" class:on={tab === "overview"} aria-selected={tab === "overview"} onclick={() => (tab = "overview")}>
+          Overview
+          <span class="tc">{c.notes.length + c.blueprints.length + c.boards.length}</span>
+        </button>
+        <button type="button" role="tab" class="tab" class:on={tab === "tasks"} aria-selected={tab === "tasks"} onclick={() => (tab = "tasks")}>
+          Tasks
+          <span class="tc">{openCount ? `${openCount} open` : c.tasks.length}</span>
+        </button>
+      </div>
+
+      {#if tab === "overview"}
+        <div class="flex flex-col gap-6">
+          {#if c.notes.length + c.blueprints.length + c.boards.length > PEEK}
+            <input bind:value={find} class="filter" placeholder="Filter notes, blueprints and boards…" aria-label="Filter this project's items" onkeydown={(e) => { if (e.key === "Escape") find = ""; }} />
+          {/if}
+          {@render group("Notes", "note", "N", "#2563eb", c.notes.map((n) => ({ id: n.id, title: n.title, at: n.updatedAt, meta: noteDay(n.date) })), (id) => app.selectNote(id))}
+          {@render group("Blueprints", "blueprint", "B", "#0284c7", c.blueprints.map((b) => ({ id: b.id, title: b.title, at: b.updatedAt, meta: count(b.nodeCount, "card") })), (id) => app.openBlueprint(id))}
+          {@render group("Boards", "board", "K", "#e11d48", c.boards.map((b) => ({ id: b.id, title: b.title, at: b.updatedAt, meta: count(b.cardCount, "card") })), (id) => app.openFeedbackBoard(id))}
+          {#if q && ![...c.notes, ...c.blueprints, ...c.boards].some((x) => (x.title || "untitled").toLowerCase().includes(q))}
+            <p class="text-sm text-neutral-400">Nothing in this project matches “{find.trim()}”.</p>
+          {/if}
+        </div>
+      {:else}
+        <div class="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_360px]">
+
         <!-- work -->
         <section class="flex min-w-0 flex-col gap-2.5">
           <div class="flex items-center gap-2">
@@ -372,13 +400,29 @@
           </div>
         </section>
 
-        <!-- material -->
-        <section class="flex min-w-0 flex-col gap-5">
-          {@render group("Notes", "note", "N", "#2563eb", c.notes.map((n) => ({ id: n.id, title: n.title, at: n.updatedAt })), (id) => app.selectNote(id))}
-          {@render group("Blueprints", "blueprint", "B", "#0284c7", c.blueprints.map((b) => ({ id: b.id, title: b.title, at: b.updatedAt })), (id) => app.openBlueprint(id))}
-          {@render group("Boards", "board", "K", "#e11d48", c.boards.map((b) => ({ id: b.id, title: b.title, at: b.updatedAt })), (id) => app.openFeedbackBoard(id))}
-        </section>
+        <!-- weekly bricks -->
+        <aside class="box self-start p-4">
+        <div class="bricks">
+          <div class="flex justify-between text-[11px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
+            <span>Done per week</span><span class="font-medium normal-case tracking-normal text-neutral-400">hollow = still open</span>
+          </div>
+          <div class="cols">
+            {#each weeks as w, i (i)}
+              <div class="col" title="Week of {w.monday.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}: {w.done} done{w.open + w.stale ? `, ${w.open + w.stale} open` : ''}">
+                {#each Array(w.done) as _, k (k)}<span class="b" style:height="{Math.min(8, 96 / tallest - 2)}px"></span>{/each}
+                {#each Array(w.open) as _, k (k)}<span class="b open" style:height="{Math.min(8, 96 / tallest - 2)}px"></span>{/each}
+                {#each Array(w.stale) as _, k (k)}<span class="b stale" style:height="{Math.min(8, 96 / tallest - 2)}px"></span>{/each}
+                {#if w.done + w.open + w.stale === 0}<span class="b none"></span>{/if}
+              </div>
+            {/each}
+          </div>
+          <div class="months">
+            {#each monthLabels as m (m.i)}<span style:left="{(m.i / WEEKS) * 100}%">{m.label}</span>{/each}
+          </div>
+        </div>
+        </aside>
       </div>
+      {/if}
     </div>
   </div>
 
@@ -480,29 +524,38 @@
   >×</button>
 {/snippet}
 
-{#snippet group(label: string, kind: ProjectItemKind, letter: string, color: string, items: { id: number; title: string; at: string }[], open: (id: number) => void)}
-  <div class="flex flex-col gap-2">
-    <div class="flex items-center gap-2">
-      <h2 class="text-[15px] font-bold text-neutral-900 dark:text-neutral-100">{label}</h2>
-      <span class="text-xs text-neutral-400">{items.length}</span>
-      <span class="flex-1"></span>
-      {@render attachBtn(kind, `Attach ${label.toLowerCase()}`)}
-    </div>
-    <div class="box">
-      {#if items.length === 0}
-        <p class="px-4 py-4 text-xs text-neutral-400">None yet — ＋ attaches an existing one, New creates one.</p>
-      {:else}
-        {#each [...items].sort((a, b) => (a.at < b.at ? 1 : -1)) as it (it.id)}
-          <div class="irow" role="button" tabindex="0" onclick={() => open(it.id)} onkeydown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) open(it.id); }}>
-            <span class="lt" style:background={color}>{letter}</span>
-            <span class="min-w-0 flex-1 truncate text-left text-[13px] text-neutral-900 dark:text-neutral-100">{it.title || "Untitled"}</span>
-            <span class="shrink-0 text-[11px] text-neutral-400">{edited(it.at)}</span>
-            {@render detachBtn(kind, it.id)}
-          </div>
-        {/each}
-      {/if}
-    </div>
-  </div>
+{#snippet group(label: string, kind: ProjectItemKind, letter: string, color: string, items: { id: number; title: string; at: string; meta: string }[], open: (id: number) => void)}
+  {@const v = shown(kind, items)}
+  {#if !q || v.total > 0}
+    <section class="flex flex-col gap-2">
+      <div class="flex items-center gap-2">
+        <h2 class="text-[15px] font-bold text-neutral-900 dark:text-neutral-100">{label}</h2>
+        <span class="text-xs text-neutral-400">{q ? `${v.total} of ${items.length}` : items.length}</span>
+        <span class="flex-1"></span>
+        {@render attachBtn(kind, `Attach ${label.toLowerCase()}`)}
+      </div>
+      <div class="box">
+        {#if items.length === 0}
+          <p class="px-4 py-3.5 text-xs text-neutral-400">None yet — ＋ attaches an existing one, New creates one.</p>
+        {:else}
+          {#each v.list as it (it.id)}
+            <div class="irow" role="button" tabindex="0" onclick={() => open(it.id)} onkeydown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) open(it.id); }}>
+              <span class="lt" style:background={color}>{letter}</span>
+              <span class="it">{it.title || "Untitled"}</span>
+              {#if it.meta}<span class="im">{it.meta}</span>{/if}
+              <span class="ie">{edited(it.at)}</span>
+              {@render detachBtn(kind, it.id)}
+            </div>
+          {/each}
+          {#if !q && v.total > PEEK}
+            <button type="button" class="more" onclick={() => (expanded = { ...expanded, [kind]: !expanded[kind] })}>
+              {expanded[kind] ? `Show only the latest ${PEEK}` : `Show all ${v.total} ${label.toLowerCase()} →`}
+            </button>
+          {/if}
+        {/if}
+      </div>
+    </section>
+  {/if}
 {/snippet}
 
 <style>
@@ -559,7 +612,7 @@
   b { color: #18181b; font-weight: 700; }
   :global(.dark) b { color: #f4f4f5; }
 
-  .bricks { width: 360px; max-width: 100%; display: flex; flex-direction: column; gap: 6px; }
+  .bricks { width: 100%; display: flex; flex-direction: column; gap: 6px; }
   .cols { height: 100px; display: flex; align-items: flex-end; gap: 4px; }
   .col { flex: 1; display: flex; flex-direction: column-reverse; gap: 2px; }
   .b { display: block; border-radius: 2px; background: var(--accent); }
@@ -636,10 +689,40 @@
   :global(.dark) .sec { background: #1c1c1f; border-color: #26262a; color: #a1a1aa; }
   :global(.dark) .sec.wip { color: #fcd34d; }
   :global(.dark) .sec.done { color: color-mix(in srgb, var(--accent) 60%, #fff); }
-  .trow, .irow { cursor: pointer; display: flex; width: 100%; align-items: center; gap: 10px; padding: 9px 14px; border-bottom: 1px solid #f4f4f5; text-align: left; }
-  :global(.dark) .trow, :global(.dark) .irow { border-color: #222225; }
-  .trow:hover, .irow:hover { background: color-mix(in srgb, var(--accent) 6%, transparent); }
-  .irow { padding: 8px 12px; }
+  /* tabs */
+  .tabs { display: flex; gap: 4px; border-bottom: 1px solid #e4e4e7; margin-bottom: -6px; }
+  :global(.dark) .tabs { border-color: #2e2e33; }
+  .tab {
+    display: inline-flex; align-items: center; gap: 7px; padding: 8px 12px 9px; margin-bottom: -1px;
+    font-size: 14px; font-weight: 600; color: #71717a; border-bottom: 2px solid transparent;
+  }
+  .tab:hover { color: #27272a; }
+  .tab.on { color: #18181b; border-bottom-color: var(--accent); }
+  :global(.dark) .tab:hover, :global(.dark) .tab.on { color: #f4f4f5; }
+  .tc { font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 999px; background: #f4f4f5; color: #71717a; }
+  .tab.on .tc { background: color-mix(in srgb, var(--accent) 14%, transparent); color: color-mix(in srgb, var(--accent) 78%, #000); }
+  :global(.dark) .tc { background: #27272a; color: #a1a1aa; }
+  :global(.dark) .tab.on .tc { color: color-mix(in srgb, var(--accent) 60%, #fff); }
+  /* material lists */
+  .filter {
+    width: 100%; max-width: 420px; height: 34px; box-sizing: border-box; padding: 0 12px; border-radius: 9px;
+    border: 1px solid #e4e4e7; background: #fff; color: inherit; font-size: 13px; outline: none;
+  }
+  .filter:focus { border-color: color-mix(in srgb, var(--accent) 55%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 15%, transparent); }
+  :global(.dark) .filter { background: #18181b; border-color: #2e2e33; }
+  .irow { cursor: pointer; display: flex; align-items: center; gap: 12px; padding: 9px 14px; border-bottom: 1px solid #f4f4f5; }
+  .irow:last-child { border-bottom: 0; }
+  .irow:hover { background: color-mix(in srgb, var(--accent) 6%, transparent); }
+  .irow:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  :global(.dark) .irow { border-color: #222225; }
+  .it { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; color: #18181b; }
+  :global(.dark) .it { color: #f4f4f5; }
+  .im { flex-shrink: 0; width: 96px; text-align: right; font-size: 12px; color: #71717a; }
+  .ie { flex-shrink: 0; width: 92px; text-align: right; font-size: 12px; color: #a1a1aa; }
+  @media (max-width: 640px) { .im { display: none; } }
+  .trow { cursor: pointer; display: flex; width: 100%; align-items: center; gap: 10px; padding: 9px 14px; border-bottom: 1px solid #f4f4f5; text-align: left; }
+  :global(.dark) .trow { border-color: #222225; }
+  .trow:hover { background: color-mix(in srgb, var(--accent) 6%, transparent); }
   .tt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
   .cb { width: 15px; height: 15px; flex-shrink: 0; display: grid; place-items: center; border-radius: 4px; border: 1.5px solid #d4d4d8; font-size: 10px; color: #fff; }
   .cb.wip { border-color: #d97706; }
