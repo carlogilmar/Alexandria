@@ -9,7 +9,6 @@
   import Welcome from "$lib/components/Welcome.svelte";
   import HelpModal from "$lib/components/HelpModal.svelte";
   import NoteView from "$lib/components/NoteView.svelte";
-  import LibraryView from "$lib/components/LibraryView.svelte";
   import MirrorView from "$lib/components/MirrorView.svelte";
   import AtlasView from "$lib/components/AtlasView.svelte";
   import FeedbackBoardView from "$lib/components/FeedbackBoardView.svelte";
@@ -74,22 +73,24 @@
     home: "Home",
     list: "List",
     note: "Note",
-    index: "Library",
+    index: "The Hub",
     mirror: "The Mirror",
-    feedback: "Library",
+    feedback: "The Hub",
     "feedback-board": "Feedback",
     activity: "Activity",
     ledger: "The Ledger",
     planner: "Planner",
     hub: "The Hub",
     atlas: "The Atlas",
-    blueprints: "Library",
+    blueprints: "The Hub",
     blueprint: "Blueprints",
     passwords: "Passwords",
     projects: "Projects",
     project: "Projects",
   };
   let viewLabel = $derived(VIEW_LABELS[app.view] ?? "");
+  // The Library lives inside the Hub (Sprint 84); these views all render it.
+  const HUB_VIEWS = new Set(["hub", "index", "blueprints", "feedback"]);
 
   // Toolbar breadcrumb (Sprint 82): the section, and the open item's name when
   // there is one. The section is a link back where that makes sense.
@@ -263,8 +264,8 @@
   {/if}
   <div
     class="flex min-w-0 flex-1 flex-col overflow-hidden transition-colors"
-    class:bg-neutral-100={app.view === "hub"}
-    class:dark:bg-neutral-950={app.view === "hub"}
+    class:bg-neutral-100={HUB_VIEWS.has(app.view)}
+    class:dark:bg-neutral-950={HUB_VIEWS.has(app.view)}
   >
     <!-- Toolbar row (Sprint 82, "quiet + Go to"): where you are on the left
          (back + breadcrumb), Search and one Go-to menu on the right. Drag region. -->
@@ -327,13 +328,13 @@
     {:else if app.view === "note"}
       <NoteView />
     {:else if app.view === "index"}
-      <LibraryView initialKind="all" />
+      <HubView focusLibrary />
     {:else if app.view === "mirror"}
       <MirrorView />
     {:else if app.view === "atlas"}
       <AtlasView />
     {:else if app.view === "feedback"}
-      <LibraryView initialKind="board" />
+      <HubView focusLibrary libraryKind="board" />
     {:else if app.view === "feedback-board"}
       <FeedbackBoardView />
     {:else if app.view === "activity"}
@@ -351,7 +352,7 @@
     {:else if app.view === "passwords"}
       <PasswordsView />
     {:else if app.view === "blueprints"}
-      <LibraryView initialKind="blueprint" />
+      <HubView focusLibrary libraryKind="blueprint" />
     {:else if app.view === "blueprint"}
       <BlueprintView />
     {:else}

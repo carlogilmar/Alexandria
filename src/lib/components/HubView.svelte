@@ -1,6 +1,27 @@
 <script lang="ts">
+  // The Hub (Sprint 75): an editable hero + markdown tabs you curate. Since
+  // Sprint 84 it also holds the Library ("Everything") below the tabs, so one
+  // place shows both the index you wrote and everything you've made. The
+  // `index` / `blueprints` / `feedback` views render the Hub with the list
+  // pre-filtered and scrolled into view (`focusLibrary`).
+  import { onMount, tick } from "svelte";
   import { app } from "$lib/stores/app.svelte";
   import MarkdownEditor from "$lib/components/MarkdownEditor.svelte";
+  import LibraryView from "$lib/components/LibraryView.svelte";
+
+  let {
+    libraryKind = "all",
+    focusLibrary = false,
+  }: { libraryKind?: "all" | "note" | "blueprint" | "board"; focusLibrary?: boolean } = $props();
+
+  let libEl = $state<HTMLElement>();
+  onMount(async () => {
+    if (app.view !== "hub") await app.loadHub();
+    if (focusLibrary) {
+      await tick();
+      libEl?.scrollIntoView({ block: "start" });
+    }
+  });
 
   let editor: MarkdownEditor | undefined = $state();
   let activePage = $derived(app.hubPages.find((p) => p.id === app.hubActiveId) ?? null);
@@ -143,7 +164,7 @@
       <MarkdownEditor
         bind:this={editor}
         value={activePage.body}
-        minHeight="52vh"
+        minHeight="10rem"
         placeholder={`Write “${activePage.title}” — full markdown & blocks (marquee, chart, mermaid, timeline…). Click Edit (⌘E) to start.`}
         onCommit={(b) => app.saveHubPageBody(activePage.id, b)}
         floatingEdit
@@ -157,4 +178,9 @@
       <p class="mt-1 text-xs">Click <b>＋ Tab</b> to create your first category.</p>
     </div>
   {/if}
+
+  <!-- Everything: the Library, below the curated tabs -->
+  <section bind:this={libEl} class="mt-12 scroll-mt-6 border-t border-neutral-200 pt-8 dark:border-neutral-800">
+    <LibraryView embedded initialKind={libraryKind} />
+  </section>
 </main>

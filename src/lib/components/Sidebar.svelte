@@ -324,7 +324,7 @@
 
       {#if allPins.length === 0}
         <p class="px-2 text-[11px] italic text-neutral-400 dark:text-neutral-500" use:reveal={{ delay: 260 }}>
-          Pin items from the Library to keep them one click away here. Drag to reorder.
+          Pin items from the Hub to keep them one click away here. Drag to reorder.
         </p>
       {:else}
         <div class="pin-list -mx-1 px-1" class:is-dragging={dragKey !== null} bind:this={listEl}>

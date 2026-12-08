@@ -9,8 +9,9 @@
   // you've made. Counting chips (which double as filters) + the latest ten
   // items by last edit, then "Show all". Creating lives in the sidebar's New…
   // button only. `initialKind` seeds the filter (the `blueprints`/`feedback` views
-  // open it pre-filtered).
-  let { initialKind = "all" }: { initialKind?: Filter } = $props();
+  // open it pre-filtered). Since the Hub merge (Sprint 84) it lives at the
+  // bottom of the Hub (`embedded`): no own scroller, page padding or title.
+  let { initialKind = "all", embedded = false }: { initialKind?: Filter; embedded?: boolean } = $props();
 
   type Kind = "note" | "blueprint" | "board";
   type Filter = Kind | "all" | "archived";
@@ -177,13 +178,17 @@
   }
 </script>
 
-<div class="h-full min-h-0 overflow-y-auto">
-  <div class="mx-auto flex max-w-5xl flex-col gap-6 px-6 py-10 sm:px-10">
+<div class={embedded ? "" : "h-full min-h-0 overflow-y-auto"}>
+  <div class={embedded ? "flex flex-col gap-5" : "mx-auto flex max-w-5xl flex-col gap-6 px-6 py-10 sm:px-10"}>
     <!-- header -->
     <div class="flex flex-wrap items-end justify-between gap-4">
       <div>
-        <h1 class="text-2xl font-bold tracking-tight text-neutral-900 dark:text-neutral-100">Library</h1>
-        <p class="mt-1 text-sm text-neutral-500 dark:text-neutral-400">Everything you've made, newest first.</p>
+        {#if embedded}
+          <h2 class="text-xl font-bold tracking-tight text-neutral-900 dark:text-neutral-100">Everything</h2>
+        {:else}
+          <h1 class="text-2xl font-bold tracking-tight text-neutral-900 dark:text-neutral-100">Library</h1>
+        {/if}
+        <p class="mt-1 text-sm text-neutral-500 dark:text-neutral-400">Every note, blueprint and board you've made, newest first.</p>
       </div>
       <label class="flex h-10 w-64 items-center gap-2 rounded-lg border border-neutral-200 bg-white px-3 text-sm text-neutral-400 focus-within:border-neutral-400 dark:border-neutral-700 dark:bg-neutral-900">
         <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" class="h-4 w-4 shrink-0"><circle cx="9" cy="9" r="5.5" /><path d="M13.5 13.5 17 17" /></svg>

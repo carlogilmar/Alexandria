@@ -9,7 +9,6 @@
   type Dest = { key: string; label: string; sub: string; sc: string; d: string; go: () => void; active: (v: string) => boolean };
   const DEST: Dest[] = [
     { key: "projects", label: "Projects", sub: "Work grouped by project", sc: "⌘5", d: "M3 6.5h5l1.5 2H17v7.5H3zM3 6.5V4.5h4.5l1.5 2", go: () => app.openProjects(), active: (v) => v === "projects" || v === "project" },
-    { key: "index", label: "Library", sub: "Every note, blueprint and board", sc: "", d: "M4 4h3v12H4zM8.5 4h3v12h-3zM13 5l2.8-.8 2.6 11.3-2.8.8z", go: () => app.openIndex(), active: (v) => v === "index" || v === "blueprints" || v === "feedback" },
     { key: "atlas", label: "The Atlas", sub: "Your knowledge as a map", sc: "", d: "M6 3.5l2.6 1.5v3L6 9.5 3.4 8V5zM14 3.5l2.6 1.5v3L14 9.5 11.4 8V5zM10 10.5l2.6 1.5v3L10 16.5 7.4 15v-3z", go: () => app.openAtlas(), active: (v) => v === "atlas" },
     { key: "mirror", label: "The Mirror", sub: "Everything you made, over time", sc: "", d: "M10 3v2M10 15v2M3 10h2M15 10h2M10 7a3 3 0 1 0 0 6 3 3 0 0 0 0-6z", go: () => app.openMirror(), active: (v) => v === "mirror" },
     { key: "ledger", label: "The Ledger", sub: "Your work, week by week", sc: "⌘4", d: "M3 13h4v3H3zM8 13h4v3H8zM8 9h4v3H8zM13 13h4v3h-4zM13 9h4v3h-4zM13 5h4v3h-4z", go: () => app.openLedger(), active: (v) => v === "ledger" },

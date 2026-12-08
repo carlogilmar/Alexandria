@@ -115,7 +115,7 @@
       <div class="rounded-2xl border border-dashed border-neutral-300 px-8 py-16 text-center dark:border-neutral-700">
         <p class="text-base font-semibold text-neutral-800 dark:text-neutral-100">No projects yet</p>
         <p class="mx-auto mt-2 max-w-md text-sm text-neutral-500 dark:text-neutral-400">
-          Create one, then file work under it from the chip on a note, a task, a blueprint or a board — or in one pass from the Library's <b>No project</b> filter.
+          Create one, then file work under it from the chip on a note, a task, a blueprint or a board — or in one pass from the Hub's <b>No project</b> filter.
         </p>
         <button type="button" class="btn-accent mt-5 h-10 rounded-lg px-4 text-sm font-semibold" onclick={startCreate}>＋ New project</button>
       </div>
