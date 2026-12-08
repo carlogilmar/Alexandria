@@ -18,15 +18,12 @@ export type Tint = {
   label: string;
   hue: number | null;
   dark?: boolean;
-  // Animated gradient surfaces (Sprint 23): `aurora` lists the blob colors
-  // the Sidebar drifts over `base` (a deep dark backdrop), plus a noise
-  // grain overlay. Aurora tints are always dark surfaces (light text).
-  aurora?: string[];
+  // Opaque surface under an fx animation.
   base?: string;
   // Canvas particle surfaces (Sprint 65): a hand-rolled <canvas> animation
   // (SidebarFx.svelte) renders over `base` instead of the CSS aurora blobs.
   // Always dark surfaces (light text), light-mode only — like aurora.
-  fx?: "glitter" | "fireworks" | "meteor" | "constellation" | "rain";
+  fx?: "fireworks" | "meteor";
   // Primary-action accent (buttons/CTAs follow the selected theme). For plain
   // hue tints it's derived from `hue`; animated/fx/ink tints set it explicitly.
   accent?: string;
@@ -40,39 +37,19 @@ export function tintAccent(tint: Tint | undefined): string {
   return "#2563eb"; // ink / neutral default
 }
 
+// Sprint 84 cut the list to the author's four (Ink default). Removed: Rose,
+// Forest, Wine, the CSS aurora tints (Ember, Cosmos, Daybreak) and the Glitter,
+// Constellation and Rain canvas tints. A stored removed tint falls back to Ink.
 export const SIDEBAR_TINTS: Tint[] = [
   // Ink is the default (solid black surface, light text).
-  { name: "ink", label: "Ink (black)", hue: null, dark: true, accent: "#2563eb" },
-  // Light colour washes.
+  { name: "ink", label: "Ink", hue: null, dark: true, accent: "#2563eb" },
+  // A light blue wash.
   { name: "blue", label: "Blue", hue: 217 },
-  { name: "rose", label: "Rose", hue: 350 },
-  // Dark surfaces (light text).
-  { name: "forest", label: "Forest", hue: 155, dark: true },
-  { name: "wine", label: "Wine", hue: 345, dark: true },
-  // Animated aurora gradients (dark, light text).
-  {
-    name: "ember",
-    label: "Ember (animated)",
-    hue: null,
-    dark: true,
-    base: "hsl(340 45% 9%)",
-    aurora: ["#fb923c", "#f472b6", "#a78bfa"],
-    accent: "#fb7185",
-  },
-  {
-    name: "cosmos",
-    label: "Cosmos (animated)",
-    hue: null,
-    dark: true,
-    base: "hsl(250 48% 8%)",
-    aurora: ["#6366f1", "#d946ef", "#22d3ee"],
-    accent: "#8b5cf6",
-  },
-  // Canvas particle surfaces — a <canvas> animation instead of CSS blobs (see
-  // SidebarFx.svelte). Most are dark (light text); Glitter is a light surface.
+  // Canvas animations on a dark surface (SidebarFx.svelte); Focus mode uses
+  // the same animation as its backdrop.
   {
     name: "fireworks",
-    label: "Fireworks (animated)",
+    label: "Fireworks",
     hue: null,
     dark: true,
     base: "hsl(228 55% 7%)",
@@ -81,50 +58,12 @@ export const SIDEBAR_TINTS: Tint[] = [
   },
   {
     name: "meteor",
-    label: "Meteor shower (animated)",
+    label: "Meteor shower",
     hue: null,
     dark: true,
     base: "hsl(222 50% 8%)",
     fx: "meteor",
     accent: "#3b82f6",
-  },
-  {
-    name: "constellation",
-    label: "Constellation (animated)",
-    hue: null,
-    dark: true,
-    base: "hsl(178 45% 7%)",
-    fx: "constellation",
-    accent: "#14b8a6",
-  },
-  {
-    name: "rain",
-    label: "Rain (animated)",
-    hue: null,
-    dark: true,
-    base: "hsl(24 50% 7%)",
-    fx: "rain",
-    accent: "#fb923c",
-  },
-  // Glitter is a LIGHT surface (dark text) — champagne flecks on cream. Focus
-  // mode (a dark stage) skips light fx tints, see `selectedFx`.
-  {
-    name: "glitter",
-    label: "Glitter (animated, light)",
-    hue: null,
-    base: "hsl(40 44% 96%)",
-    fx: "glitter",
-    accent: "#d97706",
-  },
-  // Light aurora surfaces (dark text): pastel blobs multiply-blended over a
-  // near-white base — see Sidebar.svelte's .aurora-light rules.
-  {
-    name: "daybreak",
-    label: "Daybreak (animated, light)",
-    hue: null,
-    base: "hsl(210 60% 97%)",
-    aurora: ["#7dd3fc", "#a5b4fc", "#6ee7b7"],
-    accent: "#0ea5e9",
   },
 ];
 
@@ -206,17 +145,6 @@ class ThemeStore {
     this.applyTint();
   }
 
-  // Pick a random sidebar tint, different from the current one. Persisted via
-  // setSidebarTint.
-  randomSidebarTint() {
-    const names = SIDEBAR_TINTS.map((t) => t.name).filter(
-      (n) => n !== this.sidebarTint,
-    );
-    if (names.length === 0) return;
-    const pick = names[Math.floor(Math.random() * names.length)];
-    this.setSidebarTint(pick);
-  }
-
   setCheckinsEnabled(on: boolean) {
     this.checkinsEnabled = on;
     if (typeof localStorage !== "undefined") {
@@ -249,14 +177,6 @@ class ThemeStore {
   // app's light/dark mode.
   get isSidebarDark(): boolean {
     return findTint(this.sidebarTint)?.dark ?? false;
-  }
-
-  // Blob colors of the active aurora tint, or null for flat tints. The
-  // Sidebar renders the animated layer from this.
-  get sidebarAurora(): string[] | null {
-    // Dark mode forces a plain black sidebar (tint ignored), so no aurora.
-    if (this.resolved === "dark") return null;
-    return findTint(this.sidebarTint)?.aurora ?? null;
   }
 
   // The active tint's canvas-fx animation name, or null. Light-mode only, same
@@ -301,7 +221,7 @@ class ThemeStore {
     const tint = findTint(this.sidebarTint);
     const hue = tint?.hue ?? null;
 
-    if (tint?.aurora || tint?.fx) {
+    if (tint?.fx) {
       // Opaque base — the animated blobs/noise (aurora) or canvas particles
       // (fx) render on top of it inside the Sidebar itself. Dark surfaces get a
       // light border, light auroras a dark one.

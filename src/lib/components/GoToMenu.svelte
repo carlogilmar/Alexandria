@@ -51,9 +51,8 @@
   const THEME_LABEL: Record<string, string> = { light: "Light", dark: "Dark", system: "System" };
 
   function swatch(t: (typeof SIDEBAR_TINTS)[number]): string {
-    const tint = t as { hue: number | null; dark?: boolean; aurora?: string[]; fx?: string };
-    if (tint.fx) return "linear-gradient(135deg, #0a1030, #7c9bff 60%, #ffd166)";
-    if (tint.aurora) return `linear-gradient(135deg, ${tint.aurora.join(", ")})`;
+    const tint = t as { hue: number | null; dark?: boolean; fx?: string; accent?: string };
+    if (tint.fx) return `linear-gradient(135deg, #0a1030 35%, ${tint.accent ?? "#7c9bff"})`;
     if (tint.dark) return tint.hue == null ? "#1c1c1e" : `hsl(${tint.hue} 32% 22%)`;
     return tint.hue == null ? "#9ca3af" : `hsl(${tint.hue} 65% 55%)`;
   }
@@ -121,7 +120,6 @@
               <span class="truncate">{t.label}</span>
             </button>
           {/each}
-          <button type="button" class="tint surprise" onclick={() => theme.randomSidebarTint()} title="Random sidebar colour">Surprise me</button>
         </div>
       {/if}
     </div>
@@ -171,7 +169,6 @@
   .tint { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border: 0; border-radius: 7px; background: transparent; color: inherit; font-size: 12.5px; text-align: left; }
   .tint:hover { background: color-mix(in srgb, var(--accent) 8%, transparent); }
   .tint.on { background: color-mix(in srgb, var(--accent) 14%, transparent); font-weight: 600; }
-  .tint.surprise { grid-column: 1 / -1; justify-content: center; margin-top: 4px; border: 1px dashed #d4d4d8; color: #6b6b73; }
   @keyframes pop { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
   @media (prefers-reduced-motion: reduce) { .menu, .needle { animation: none; transition: none; } }
 </style>

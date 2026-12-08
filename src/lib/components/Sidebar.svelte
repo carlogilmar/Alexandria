@@ -198,14 +198,7 @@
   style="background-color: var(--sidebar-bg); border-color: var(--sidebar-border);"
   data-tauri-drag-region
 >
-  {#if theme.sidebarAurora}
-    <div class="aurora" class:aurora-light={!theme.isSidebarDark} aria-hidden="true">
-      {#each theme.sidebarAurora as c, i (i)}
-        <div class="aurora-blob aurora-blob-{i}" style="background: radial-gradient(circle at 50% 50%, {c} 0%, transparent 65%);"></div>
-      {/each}
-      <div class="aurora-noise"></div>
-    </div>
-  {:else if theme.sidebarFx}
+  {#if theme.sidebarFx}
     {#key theme.sidebarFx}
       <SidebarFx fx={theme.sidebarFx} />
     {/key}
@@ -447,27 +440,4 @@
     .add-btn svg { transition: none; }
   }
 
-  .aurora { position: absolute; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; }
-  .aurora-blob {
-    position: absolute; width: 200%; aspect-ratio: 1; border-radius: 50%;
-    filter: blur(36px); opacity: 0.45; mix-blend-mode: screen;
-    animation: aurora-drift 18s ease-in-out infinite alternate; will-change: transform;
-  }
-  .aurora-blob-0 { top: -30%; left: -55%; animation-duration: 4s; }
-  .aurora-blob-1 { top: 15%; left: -20%; animation-duration: 5.5s; animation-delay: -2s; }
-  .aurora-blob-2 { top: 55%; left: -60%; animation-duration: 4.75s; animation-delay: -3.25s; }
-  .aurora-light .aurora-blob { mix-blend-mode: multiply; opacity: 0.5; }
-  .aurora-light .aurora-noise { opacity: 0.05; }
-  @keyframes aurora-drift {
-    from { transform: translate3d(-12%, -8%, 0) scale(1) rotate(0deg); }
-    to { transform: translate3d(14%, 10%, 0) scale(1.3) rotate(30deg); }
-  }
-  .aurora-noise {
-    position: absolute; inset: 0;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-    opacity: 0.08; mix-blend-mode: overlay;
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .aurora-blob { animation: none; }
-  }
 </style>

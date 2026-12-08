@@ -15,12 +15,9 @@
   );
   let checkinLbOpen = $state(false);
 
-  // Aurora palette: use the active sidebar aurora tint if the user has one
-  // selected, otherwise a calm teal/green/indigo default. Focus mode is always
-  // a lights-down stage, so we use the dark aurora treatment (screen blend on a
-  // dark base) regardless of the app theme.
-  const DEFAULT_AURORA = ["#2dd4bf", "#4ade80", "#818cf8"];
-  let auroraColors = $derived(theme.sidebarAurora ?? DEFAULT_AURORA);
+  // Aurora palette for the stage when the theme has no canvas animation (Ink,
+  // Blue): a calm teal/green/indigo, screen-blended on a dark base.
+  const auroraColors = ["#2dd4bf", "#4ade80", "#818cf8"];
 
   // A live clock that ticks every second while the overlay is mounted.
   let now = $state(new Date());
@@ -171,7 +168,7 @@
        still reads on the dark stage); otherwise the aurora blobs + noise grain. -->
   {#if theme.selectedFx}
     {#key theme.selectedFx}
-      <SidebarFx fx={theme.selectedFx} dark />
+      <SidebarFx fx={theme.selectedFx} />
     {/key}
   {:else}
     <div class="aurora" aria-hidden="true">

@@ -52,7 +52,6 @@
     { key: "backlog", group: "Go to", label: "Backlog", sub: "Unscheduled tasks, not tied to a day", run: () => app.openBacklog() },
     { key: "focus", group: "Settings", label: "Enter Focus mode (screensaver)", sub: "Animated screensaver of today's list", hint: "⌘0", run: () => app.enterFocus() },
     { key: "split", group: "Settings", label: "Toggle split view", sub: "A reference pane beside the editor", run: () => app.toggleSplit() },
-    { key: "random-theme", group: "Settings", label: "Random sidebar theme", run: () => theme.randomSidebarTint() },
     { key: "lock-vault", group: "Settings", label: "Lock passwords vault", run: () => app.lockVault() },
     { key: "theme", group: "Settings", label: "Toggle theme (light / dark / system)", run: () => theme.cycle() },
     { key: "sidebar", group: "Settings", label: "Toggle sidebar", run: () => app.toggleSidebar() },
