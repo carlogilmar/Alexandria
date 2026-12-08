@@ -12,7 +12,9 @@
   // Reduced-motion → one calm static frame, no animation. Re-inits when `fx`
   // changes; tears down its rAF + ResizeObserver on destroy.
 
-  let { fx }: { fx: "fireworks" | "meteor" | "bauhaus" | "ripple" } = $props();
+  // `stage` = drawn full-screen behind Focus mode's light text (Bauhaus then
+  // switches to a dark base and scales its shapes up).
+  let { fx, stage = false }: { fx: "fireworks" | "meteor" | "bauhaus" | "ripple"; stage?: boolean } = $props();
 
   let canvas: HTMLCanvasElement;
 
@@ -146,57 +148,63 @@
       const swing = (t: number, secs: number, delay = 0) =>
         (1 - Math.cos((2 * Math.PI * (t / 1000 + delay)) / (2 * secs))) / 2;
       const lerp = (a: number, b: number, p: number) => a + (b - a) * p;
+      // On the Focus stage the same composition runs at screen size on a dark
+      // base (white text sits on top), with the bar flipped to cream.
+      const BG = stage ? "#15171c" : "#f3eee4";
+      const BAR = stage ? "#f3eee4" : INK;
       const frame = (t: number) => {
+        const k = stage ? Math.min(3, Math.max(1, Math.min(W / 240, H / 420))) : 1;
         ctx.globalAlpha = 1;
-        ctx.fillStyle = "#f3eee4";
+        ctx.fillStyle = BG;
         ctx.fillRect(0, 0, W, H);
         // big red circle, top right, drifting
         let p = swing(t, 9);
         ctx.fillStyle = RED;
         ctx.beginPath();
-        ctx.arc(W - 35 + lerp(-18, 14, p), 39 + lerp(6, 34, p), 85, 0, 6.2832);
+        ctx.arc(W - 35 * k + lerp(-18, 14, p) * k, 39 * k + lerp(6, 34, p) * k, 85 * k, 0, 6.2832);
         ctx.fill();
-        // black bar across the middle, sliding at an angle
+        // bar across the middle, sliding at an angle
         p = swing(t, 11);
         ctx.save();
-        ctx.translate(W / 2 + lerp(-30, 30, p), H * 0.46);
+        ctx.translate(W / 2 + lerp(-30, 30, p) * k, H * 0.46);
         ctx.rotate(-Math.PI / 6);
-        ctx.fillStyle = INK;
-        ctx.fillRect(-160, -5, 320, 10);
+        ctx.fillStyle = BAR;
+        const len = stage ? Math.max(320 * k, Math.hypot(W, H) * 0.35) : 320;
+        ctx.fillRect(-len / 2, -5 * k, len, 10 * k);
         ctx.restore();
         // blue half-circle, left, turning on its flat edge
         ctx.save();
-        ctx.translate(31, H * 0.3 + 65);
+        ctx.translate(31 * k, H * 0.3 + 65 * k);
         ctx.rotate(((t / 1000) / 26) * 6.2832);
         ctx.fillStyle = BLUE;
         ctx.beginPath();
-        ctx.arc(0, 0, 65, Math.PI, 0);
+        ctx.arc(0, 0, 65 * k, Math.PI, 0);
         ctx.closePath();
         ctx.fill();
         ctx.restore();
         // mustard square, right, rising and tipping
         p = swing(t, 7);
         ctx.save();
-        ctx.translate(W - 18 - 32, H * 0.78 - 32 - lerp(0, 40, p));
+        ctx.translate(W - 50 * k, H * 0.78 - 32 * k - lerp(0, 40, p) * k);
         ctx.rotate(lerp(0, Math.PI / 2, p));
         ctx.fillStyle = MUSTARD;
-        ctx.fillRect(-32, -32, 64, 64);
+        ctx.fillRect(-32 * k, -32 * k, 64 * k, 64 * k);
         ctx.restore();
         // blue ring, bottom left, breathing
         p = swing(t, 5);
         ctx.strokeStyle = BLUE;
-        ctx.lineWidth = 10;
+        ctx.lineWidth = 10 * k;
         ctx.beginPath();
-        ctx.arc(24 + 43, H * 0.94 - 43, 38 * lerp(0.85, 1.15, p), 0, 6.2832);
+        ctx.arc(67 * k, H * 0.94 - 43 * k, 38 * k * lerp(0.85, 1.15, p), 0, 6.2832);
         ctx.stroke();
         // red triangle, bottom, drifting
         p = swing(t, 9, 4);
-        const tx = W * 0.6 + lerp(-18, 14, p), ty = H + 30 - 60 + lerp(6, 34, p) - 34;
+        const tx = W * 0.6 + lerp(-18, 14, p) * k, ty = H + (lerp(6, 34, p) - 64) * k;
         ctx.fillStyle = RED;
         ctx.beginPath();
         ctx.moveTo(tx, ty);
-        ctx.lineTo(tx + 30, ty + 60);
-        ctx.lineTo(tx - 30, ty + 60);
+        ctx.lineTo(tx + 30 * k, ty + 60 * k);
+        ctx.lineTo(tx - 30 * k, ty + 60 * k);
         ctx.closePath();
         ctx.fill();
         ctx.globalAlpha = 1;

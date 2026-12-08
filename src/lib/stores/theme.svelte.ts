@@ -279,11 +279,10 @@ class ThemeStore {
 
   // The animation Focus mode (the screensaver) shows behind its dark stage.
   get selectedFx(): Tint["fx"] | null {
-    // Focus is a dark stage with light text, so a LIGHT-surface fx (Bauhaus)
-    // isn't used there; Focus falls back to its soft aurora instead.
+    // Every fx theme runs there; Bauhaus draws a dark-stage variant
+    // (SidebarFx `stage`). Ink / Blue / Dark mode get an accent aurora.
     if (this.darkMode) return null;
-    const t = findTint(this.sidebarTint);
-    return t?.dark ? (t.fx ?? null) : null;
+    return findTint(this.sidebarTint)?.fx ?? null;
   }
 
   // Write the sidebar tint as CSS vars on <html>; the Sidebar reads them.

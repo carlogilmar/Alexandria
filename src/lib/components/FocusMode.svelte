@@ -16,8 +16,13 @@
   let checkinLbOpen = $state(false);
 
   // Aurora palette for the stage when the theme has no canvas animation (Ink,
-  // Blue): a calm teal/green/indigo, screen-blended on a dark base.
-  const auroraColors = ["#2dd4bf", "#4ade80", "#818cf8"];
+  // Blue, Dark mode): the theme accent plus two neighbours mixed from it, so
+  // the glow follows the selected theme. Screen-blended on a dark base.
+  const auroraColors = [
+    "var(--accent)",
+    "color-mix(in oklch, var(--accent-2, var(--accent)) 65%, #22d3ee)",
+    "color-mix(in oklch, var(--accent-3, var(--accent)) 65%, #c084fc)",
+  ];
 
   // A live clock that ticks every second while the overlay is mounted.
   let now = $state(new Date());
@@ -168,8 +173,12 @@
        still reads on the dark stage); otherwise the aurora blobs + noise grain. -->
   {#if theme.selectedFx}
     {#key theme.selectedFx}
-      <SidebarFx fx={theme.selectedFx} />
+      <SidebarFx fx={theme.selectedFx} stage />
     {/key}
+    {#if theme.selectedFx === "bauhaus"}
+      <!-- flat bright shapes: dim them so the white text stays readable -->
+      <div class="pointer-events-none absolute inset-0 z-0 bg-[#0b0d12]/45" aria-hidden="true"></div>
+    {/if}
   {:else}
     <div class="aurora" aria-hidden="true">
       {#each auroraColors as c, i (i)}
@@ -467,7 +476,7 @@
     border-radius: 999px;
     border: 1.5px solid rgb(255 255 255 / 0.35);
   }
-  .is-done .fw-mark { border-color: transparent; background: rgb(110 231 183 / 0.25); color: rgb(167 243 208); }
+  .is-done .fw-mark { border-color: transparent; background: color-mix(in srgb, var(--accent-2, var(--accent)) 30%, transparent); color: color-mix(in srgb, var(--accent-2, var(--accent)) 45%, #fff); }
   .fw-title {
     flex: 1;
     min-width: 0;
@@ -558,7 +567,7 @@
     mix-blend-mode: overlay;
   }
 
-  /* Contribution graph cells (GitHub-style green scale on the dark stage). */
+  /* Contribution graph cells: the theme accent, stepped up on the dark stage. */
   .cg-cell {
     width: 11px;
     height: 11px;
@@ -570,16 +579,16 @@
     background: rgba(255, 255, 255, 0.08);
   }
   .cg-l1 {
-    background: #0e4429;
+    background: color-mix(in srgb, var(--accent) 30%, #0b1120);
   }
   .cg-l2 {
-    background: #006d32;
+    background: color-mix(in srgb, var(--accent) 52%, #0b1120);
   }
   .cg-l3 {
-    background: #26a641;
+    background: color-mix(in srgb, var(--accent) 76%, #0b1120);
   }
   .cg-l4 {
-    background: #39d353;
+    background: color-mix(in srgb, var(--accent) 100%, #0b1120);
   }
   .cg-future {
     visibility: hidden;
