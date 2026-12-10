@@ -7,12 +7,11 @@
   import IdChip from "$lib/components/IdChip.svelte";
   import CheckinLightbox from "$lib/components/CheckinLightbox.svelte";
   import VoiceOrb from "$lib/components/VoiceOrb.svelte";
-  import { parseSqlUtc } from "$lib/tasktime";
+  import TaskQuickAdd from "$lib/components/TaskQuickAdd.svelte";
+  import { parseSqlUtc, tagColor, taskTitleHtml } from "$lib/tasktime";
 
-  let quickAddText = $state("");
   let dragId = $state<number | null>(null);
   let qaInput: HTMLInputElement | undefined = $state();
-  let exportMenuOpen = $state(false);
   let checkinOpen = $state(false);
 
   let isBacklog = $derived(app.selected?.isBacklog ?? false);
@@ -171,13 +170,29 @@
     else if (e.key === "Escape") cancelTitleEdit();
   }
 
-  async function handleQuickAdd(e: SubmitEvent) {
-    e.preventDefault();
-    const text = quickAddText.trim();
-    if (!text) return;
-    await app.addTodo(text);
-    quickAddText = "";
+  // Backlog drawer (Sprint 84): the backlog's open tasks, folded out under the
+  // add field on a day's list. Open/closed is remembered per device.
+  let backlogOpen = $state(
+    (() => {
+      try {
+        return localStorage.getItem("listBacklogOpen") === "1";
+      } catch {
+        return false;
+      }
+    })(),
+  );
+  function toggleBacklog() {
+    backlogOpen = !backlogOpen;
+    try {
+      localStorage.setItem("listBacklogOpen", backlogOpen ? "1" : "0");
+    } catch {
+      /* private mode */
+    }
   }
+  $effect(() => {
+    if (backlogOpen && !isBacklog && app.selected) void app.loadBacklogTodos();
+  });
+  let isTodayList = $derived(app.selected?.date === new Date().toLocaleDateString("en-CA"));
 </script>
 
 {#if app.selected}
@@ -322,80 +337,6 @@
             />
           </svg>
         </button>
-        <div class="relative">
-          <button
-            type="button"
-            class="rounded-md px-2 py-1 text-xs font-medium text-neutral-500 transition-colors hover:bg-neutral-200/40 hover:text-neutral-800 dark:text-neutral-400 dark:hover:bg-neutral-700/30 dark:hover:text-neutral-200"
-            onclick={() => (exportMenuOpen = !exportMenuOpen)}
-          >
-            Export…
-          </button>
-          {#if exportMenuOpen}
-            <button
-              type="button"
-              class="fixed inset-0 z-10 cursor-default"
-              aria-label="Close menu"
-              onclick={() => (exportMenuOpen = false)}
-            ></button>
-            <div
-              class="absolute right-0 z-20 mt-1 w-60 overflow-hidden rounded-lg border border-neutral-200/80 bg-white/95 py-1 text-sm shadow-lg backdrop-blur dark:border-neutral-700/80 dark:bg-neutral-900/95"
-            >
-              <button
-                type="button"
-                class="flex w-full items-center justify-between px-3 py-1.5 text-left text-neutral-700 hover:bg-neutral-100 dark:text-neutral-200 dark:hover:bg-neutral-800"
-                onclick={() => {
-                  exportMenuOpen = false;
-                  app.copyCurrent();
-                }}
-              >
-                Copy current list
-                <span class="text-[11px] text-neutral-400">⌘⇧C</span>
-              </button>
-              <button
-                type="button"
-                class="flex w-full items-center justify-between px-3 py-1.5 text-left text-neutral-700 hover:bg-neutral-100 dark:text-neutral-200 dark:hover:bg-neutral-800"
-                onclick={() => {
-                  exportMenuOpen = false;
-                  app.saveCurrent();
-                }}
-              >
-                Save current list…
-                <span class="text-[11px] text-neutral-400">⌘E</span>
-              </button>
-              <div class="my-1 border-t border-neutral-200/70 dark:border-neutral-700/70"></div>
-              <button
-                type="button"
-                class="block w-full px-3 py-1.5 text-left text-neutral-700 hover:bg-neutral-100 dark:text-neutral-200 dark:hover:bg-neutral-800"
-                onclick={() => {
-                  exportMenuOpen = false;
-                  app.saveThisWeek();
-                }}
-              >
-                Save this week…
-              </button>
-              <button
-                type="button"
-                class="block w-full px-3 py-1.5 text-left text-neutral-700 hover:bg-neutral-100 dark:text-neutral-200 dark:hover:bg-neutral-800"
-                onclick={() => {
-                  exportMenuOpen = false;
-                  app.saveThisMonth();
-                }}
-              >
-                Save this month…
-              </button>
-              <button
-                type="button"
-                class="block w-full px-3 py-1.5 text-left text-neutral-700 hover:bg-neutral-100 dark:text-neutral-200 dark:hover:bg-neutral-800"
-                onclick={() => {
-                  exportMenuOpen = false;
-                  app.saveEverything();
-                }}
-              >
-                Save everything…
-              </button>
-            </div>
-          {/if}
-        </div>
         {/if}
       </div>
     </header>
@@ -469,15 +410,75 @@
       </div>
     {/if}
 
-    <form onsubmit={handleQuickAdd} class="mb-4">
-      <input
-        bind:this={qaInput}
-        type="text"
-        bind:value={quickAddText}
-        placeholder={isBacklog ? "Add to backlog…" : "What needs doing?"}
-        class="w-full rounded-xl border border-neutral-200 bg-white/70 px-4 py-3 text-[15px] shadow-sm outline-none transition-shadow placeholder:text-neutral-400 focus:border-blue-300 focus:shadow focus:ring-2 focus:ring-blue-500/20 dark:border-neutral-700 dark:bg-neutral-900/40 dark:text-neutral-100 dark:placeholder:text-neutral-500"
-      />
-    </form>
+    <TaskQuickAdd
+      bind:input={qaInput}
+      placeholder={isBacklog ? "Add to backlog…" : "What needs doing?"}
+      onAdd={(raw) => app.addTodo(raw)}
+    />
+
+    {#if !isBacklog}
+      <div class="mb-5">
+        <button
+          type="button"
+          class="flex items-center gap-2 rounded-lg px-2 py-1 text-xs font-semibold text-neutral-500 transition-colors hover:bg-neutral-200/50 hover:text-neutral-800 dark:text-neutral-400 dark:hover:bg-neutral-800 dark:hover:text-neutral-200"
+          aria-expanded={backlogOpen}
+          onclick={toggleBacklog}
+        >
+          <svg viewBox="0 0 20 20" fill="currentColor" class="h-3.5 w-3.5 transition-transform" class:rotate-90={backlogOpen}><path fill-rule="evenodd" d="M7.2 14.8a1 1 0 010-1.4L10.6 10 7.2 6.6a1 1 0 011.4-1.4l4.1 4.1a1 1 0 010 1.4l-4.1 4.1a1 1 0 01-1.4 0z" clip-rule="evenodd"/></svg>
+          Backlog
+          <span class="rounded-full px-1.5 py-px text-[10.5px] tabular-nums" style="color: var(--accent,#4f46e5); background: color-mix(in srgb, var(--accent,#4f46e5) 14%, transparent)">{app.backlogPending}</span>
+        </button>
+        {#if backlogOpen}
+          <div class="mt-1.5 overflow-hidden rounded-xl border border-dashed border-neutral-300 bg-neutral-50/70 dark:border-neutral-700 dark:bg-neutral-900/40">
+            {#if app.backlogTodos.length === 0}
+              <p class="px-4 py-3 text-xs text-neutral-400">The backlog is empty.</p>
+            {:else}
+              <ul class="max-h-72 overflow-y-auto py-1">
+                {#each app.backlogTodos as bt (bt.id)}
+                  {@const proj = app.projectOf("task", bt.id)}
+                  <li class="group flex items-center gap-2 px-3 py-1.5 hover:bg-white dark:hover:bg-neutral-800/60" out:fade={{ duration: 120 }}>
+                    <button
+                      type="button"
+                      class="shrink-0 rounded-md px-2 py-0.5 text-[11px] font-semibold text-white transition-opacity hover:opacity-90"
+                      style="background: var(--accent,#4f46e5)"
+                      title={isTodayList ? "Move to today's list" : "Move to this list"}
+                      onclick={() => app.pullBacklogTodoHere(bt)}
+                    >
+                      {isTodayList ? "＋ Today" : "＋ Here"}
+                    </button>
+                    <button
+                      type="button"
+                      class="min-w-0 flex-1 truncate text-left text-sm text-neutral-700 dark:text-neutral-200"
+                      title={bt.text}
+                      onclick={() => app.selectTodo(bt.id)}
+                    >
+                      {@html taskTitleHtml(bt.text)}
+                    </button>
+                    {#if proj}
+                      <span class="hidden shrink-0 items-center gap-1 rounded-full px-1.5 py-0.5 text-[10.5px] font-semibold sm:inline-flex" style="background:{proj.color}1f;color:{proj.color}">
+                        <span class="h-1.5 w-1.5 rounded-full" style="background:{proj.color}"></span>{proj.name}
+                      </span>
+                    {/if}
+                    {#each app.backlogTodoTags[bt.id] ?? [] as tg (tg.id)}
+                      <span class="hidden shrink-0 rounded-full px-1.5 py-0.5 text-[10.5px] font-medium sm:inline" style="background:{tagColor(tg)}1f;color:{tagColor(tg)}">{tg.name}</span>
+                    {/each}
+                    <button
+                      type="button"
+                      class="shrink-0 rounded p-1 text-neutral-400 opacity-0 transition hover:bg-red-50 hover:text-red-500 group-hover:opacity-100 dark:hover:bg-red-950/40"
+                      title="Delete task"
+                      aria-label="Delete task"
+                      onclick={() => app.deleteBacklogTodo(bt)}
+                    >
+                      <svg viewBox="0 0 20 20" fill="currentColor" class="h-3.5 w-3.5"><path fill-rule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zm-1 6a1 1 0 012 0v6a1 1 0 11-2 0V8zm4 0a1 1 0 112 0v6a1 1 0 11-2 0V8z" clip-rule="evenodd"/></svg>
+                    </button>
+                  </li>
+                {/each}
+              </ul>
+            {/if}
+          </div>
+        {/if}
+      </div>
+    {/if}
 
     {#if app.todos.length === 0}
       <div class="mt-12 text-center text-neutral-400 dark:text-neutral-500">
@@ -509,6 +510,7 @@
                   {todo}
                   {now}
                   tags={app.todoTags[todo.id] ?? []}
+                  project={app.projectOf("task", todo.id)}
                   selected={app.selectedTodoId === todo.id}
                   onToggle={() => app.toggle(todo)}
                   onStart={() => app.setTodoStatus(todo, "wip")}

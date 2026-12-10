@@ -1,7 +1,6 @@
 mod commands;
 mod db;
 mod error;
-mod markdown;
 
 use commands::AppState;
 use tauri::Manager;
@@ -73,9 +72,6 @@ pub fn run() {
             commands::projects::list_task_rows,
             commands::tags::add_tag_to_todo,
             commands::tags::remove_tag_from_todo,
-            commands::export::export_list_md,
-            commands::export::export_range_md,
-            commands::export::save_text_file,
             commands::export::save_binary_file,
             commands::export::read_binary_file,
             commands::export::copy_image_to_clipboard,

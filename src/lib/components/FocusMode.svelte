@@ -367,8 +367,8 @@
     {/if}
 
     <!-- Contribution graph: todos completed per day over the last year. -->
-    <div class="mt-12 w-full max-w-3xl">
-      <div class="mb-2 text-center text-[11px] uppercase tracking-widest text-white/40">
+    <div class="cg-card mx-auto mt-12 w-fit max-w-full rounded-2xl px-5 py-4">
+      <div class="mb-2 text-center text-[11px] font-semibold uppercase tracking-widest text-white/70">
         {contribTotal} contributions in the last year
       </div>
       <div class="overflow-x-auto pb-1">
@@ -387,7 +387,7 @@
           {/each}
         </div>
       </div>
-      <div class="mt-2 flex items-center justify-center gap-1.5 text-[10px] text-white/40">
+      <div class="mt-2 flex items-center justify-center gap-1.5 text-[10px] text-white/65">
         <span>Less</span>
         <span class="cg-cell cg-l0"></span>
         <span class="cg-cell cg-l1"></span>
@@ -568,6 +568,13 @@
   }
 
   /* Contribution graph cells: the theme accent, stepped up on the dark stage. */
+  /* The graph sits on a solid card so the animated backdrop never shows
+     through it; every cell is opaque. */
+  .cg-card {
+    background: rgb(10 12 17 / 0.92);
+    border: 1px solid rgb(255 255 255 / 0.08);
+    box-shadow: 0 12px 40px rgb(0 0 0 / 0.35);
+  }
   .cg-cell {
     width: 11px;
     height: 11px;
@@ -576,19 +583,19 @@
     flex: 0 0 auto;
   }
   .cg-l0 {
-    background: rgba(255, 255, 255, 0.08);
+    background: #262b36;
   }
   .cg-l1 {
-    background: color-mix(in srgb, var(--accent) 30%, #0b1120);
+    background: color-mix(in srgb, var(--accent) 38%, #262b36);
   }
   .cg-l2 {
-    background: color-mix(in srgb, var(--accent) 52%, #0b1120);
+    background: color-mix(in srgb, var(--accent) 65%, #262b36);
   }
   .cg-l3 {
-    background: color-mix(in srgb, var(--accent) 76%, #0b1120);
+    background: var(--accent);
   }
   .cg-l4 {
-    background: color-mix(in srgb, var(--accent) 100%, #0b1120);
+    background: color-mix(in srgb, var(--accent) 70%, #fff);
   }
   .cg-future {
     visibility: hidden;

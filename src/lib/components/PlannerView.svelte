@@ -100,6 +100,53 @@
   // ----- drag & drop (pointer-based, like the kanban) -----
   let dragId: number | null = $state(null);
   let ghost: HTMLElement | null = null;
+  let board: HTMLDivElement | undefined = $state();
+
+  // While dragging near the board's left/right edge, scroll it so off-screen
+  // days (Friday from the Backlog) can be reached without resizing the window.
+  let scrollVx = 0;
+  let scrollRaf = 0;
+  function edgeScroll(x: number) {
+    if (!board) return;
+    const r = board.getBoundingClientRect();
+    const ZONE = 90;
+    const left = x - r.left, right = r.right - x;
+    scrollVx =
+      right < ZONE ? Math.ceil(((ZONE - Math.max(0, right)) / ZONE) * 22)
+      : left < ZONE ? -Math.ceil(((ZONE - Math.max(0, left)) / ZONE) * 22)
+      : 0;
+    if (scrollVx && !scrollRaf) {
+      const step = () => {
+        if (!board || !scrollVx) { scrollRaf = 0; return; }
+        board.scrollLeft += scrollVx;
+        scrollRaf = requestAnimationFrame(step);
+      };
+      scrollRaf = requestAnimationFrame(step);
+    }
+  }
+  function stopEdgeScroll() {
+    scrollVx = 0;
+    if (scrollRaf) cancelAnimationFrame(scrollRaf);
+    scrollRaf = 0;
+  }
+
+  // "Move to…" menu: the click alternative to dragging.
+  let moveMenu = $state<{ todo: Todo; x: number; y: number; from: string } | null>(null);
+  function openMoveMenu(e: MouseEvent, todo: Todo, from: string) {
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    const W = 176;
+    moveMenu = {
+      todo,
+      from,
+      x: Math.min(window.innerWidth - W - 8, Math.max(8, r.right - W)),
+      y: Math.min(window.innerHeight - 260, r.bottom + 4),
+    };
+  }
+  function moveTo(target: string) {
+    const m = moveMenu;
+    moveMenu = null;
+    if (m && target !== m.from) void app.moveWeekTask(m.todo.id, target);
+  }
   function onChipDown(e: PointerEvent, todo: Todo) {
     if ((e.target as HTMLElement).closest("[data-check]")) return;
     if (e.button !== 0) return;
@@ -118,6 +165,7 @@
         document.body.appendChild(ghost);
       }
       if (moved && ghost) {
+        edgeScroll(ev.clientX);
         ghost.style.left = ev.clientX + 12 + "px";
         ghost.style.top = ev.clientY + 12 + "px";
         document.querySelectorAll(".planner-col.drop").forEach((x) => x.classList.remove("drop"));
@@ -130,6 +178,7 @@
     const onUp = (ev: PointerEvent) => {
       document.removeEventListener("pointermove", onMove);
       document.removeEventListener("pointerup", onUp);
+      stopEdgeScroll();
       ghost?.remove(); ghost = null;
       document.body.classList.remove("planner-dragging");
       document.querySelectorAll(".planner-col.drop").forEach((x) => x.classList.remove("drop"));
@@ -275,6 +324,16 @@
               <span class="line-clamp-4 min-w-0 flex-1 break-words text-sm leading-snug" class:text-neutral-400={todo.completed} class:line-through={todo.completed} class:dark:text-neutral-500={todo.completed} class:text-neutral-800={!todo.completed} class:dark:text-neutral-100={!todo.completed}>
                 {@html taskTitleHtml(todo.text)}
               </span>
+              <button
+                type="button"
+                data-check
+                class="-mt-0.5 shrink-0 rounded p-1 text-neutral-400 opacity-0 transition hover:bg-neutral-100 hover:text-neutral-700 group-hover:opacity-100 focus:opacity-100 dark:hover:bg-neutral-800 dark:hover:text-neutral-200"
+                title="Move to…"
+                aria-label="Move to another day"
+                onclick={(e) => { e.stopPropagation(); openMoveMenu(e, todo, key); }}
+              >
+                <svg viewBox="0 0 20 20" fill="currentColor" class="h-3.5 w-3.5"><path fill-rule="evenodd" d="M10.3 4.3a1 1 0 011.4 0l5 5a1 1 0 010 1.4l-5 5a1 1 0 01-1.4-1.4L13.58 11H4a1 1 0 110-2h9.59l-3.3-3.3a1 1 0 010-1.4z" clip-rule="evenodd"/></svg>
+              </button>
             </div>
             {#if todo.status === "wip" || work > 0 || (tagsByTodo.get(todo.id) ?? []).length}
               <div class="flex flex-wrap items-center gap-1 pl-[26px]">
@@ -305,7 +364,7 @@
     </section>
   {/snippet}
 
-  <div class="flex min-h-0 flex-1 gap-3 overflow-x-auto pb-2">
+  <div bind:this={board} class="flex min-h-0 flex-1 gap-3 overflow-x-auto pb-2">
     {@render column("backlog", "Backlog", "", backlogTodos, true, false, false)}
     {#each weekDates as d (iso(d))}
       {@const key = iso(d)}
@@ -313,6 +372,32 @@
     {/each}
   </div>
 </main>
+
+{#if moveMenu}
+  {@const m = moveMenu}
+  <button type="button" class="fixed inset-0 z-40 cursor-default" aria-label="Close menu" onclick={() => (moveMenu = null)}></button>
+  <div
+    class="fixed z-50 w-44 overflow-hidden rounded-lg border border-neutral-200/80 bg-white py-1 text-sm shadow-lg dark:border-neutral-700/80 dark:bg-neutral-900"
+    style="left:{m.x}px; top:{m.y}px"
+    role="menu"
+  >
+    <p class="px-3 pb-1 pt-0.5 text-[10.5px] font-semibold uppercase tracking-wider text-neutral-400">Move to</p>
+    {#each [{ key: "backlog", label: "Backlog", sub: "" }, ...weekDates.map((d) => ({ key: iso(d), label: DOW[(d.getDay() + 6) % 7], sub: d.toLocaleDateString(undefined, { month: "short", day: "numeric" }) }))] as opt (opt.key)}
+      <button
+        type="button"
+        role="menuitem"
+        class="flex w-full items-center justify-between px-3 py-1.5 text-left text-neutral-700 hover:bg-neutral-100 disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent dark:text-neutral-200 dark:hover:bg-neutral-800"
+        disabled={opt.key === m.from}
+        onclick={() => moveTo(opt.key)}
+      >
+        <span class:font-semibold={opt.key === todayKey}>{opt.label}{opt.key === todayKey ? " · today" : ""}</span>
+        <span class="text-[11px] text-neutral-400">{opt.sub}</span>
+      </button>
+    {/each}
+  </div>
+{/if}
+
+<svelte:window onkeydown={(e) => { if (moveMenu && e.key === "Escape") { e.preventDefault(); moveMenu = null; } }} />
 
 {#if lightboxDate && lightboxCheckins.length > 0}
   <CheckinLightbox checkins={lightboxCheckins} onClose={() => (lightboxDate = null)} />

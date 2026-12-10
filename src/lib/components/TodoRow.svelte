@@ -1,11 +1,15 @@
 <script lang="ts">
-  import type { Tag, Todo } from "$lib/ipc";
+  import type { Project, Tag, Todo } from "$lib/ipc";
+  import ProjectPicker from "$lib/components/ProjectPicker.svelte";
+  import TagAdder from "$lib/components/TagAdder.svelte";
+  import { app } from "$lib/stores/app.svelte";
   import { fmtAge, fmtSpan, fmtWork, liveWorkSeconds, tagColor, taskTitleHtml } from "$lib/tasktime";
 
   type Props = {
     todo: Todo;
     selected?: boolean;
     tags?: Tag[];
+    project?: Project | null;
     now?: number;
     onToggle: () => void;
     onStart: () => void;
@@ -23,6 +27,7 @@
     todo,
     selected = false,
     tags = [],
+    project = null,
     now = Date.now(),
     onToggle,
     onStart,
@@ -150,15 +155,33 @@
           {workText}
         </span>
       {/if}
+      <!-- Project + tags, editable in place (Sprint 84). Empty pickers show
+           on hover so quiet rows stay quiet. -->
+      <span class="contents" class:quiet={!project}>
+        <span class="meta-edit"><ProjectPicker kind="task" id={todo.id} emptyLabel="＋ project" /></span>
+      </span>
       {#each tags as tag (tag.id)}
         <span
-          class="inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 font-medium"
+          class="tagchip inline-flex items-center gap-1 rounded-full py-0.5 pl-1.5 pr-1 font-medium"
           style="background-color: {tagColor(tag)}1f; color: {tagColor(tag)};"
         >
           <span class="h-1.5 w-1.5 rounded-full" style="background-color: {tagColor(tag)};"></span>
           {tag.name}
+          <button
+            type="button"
+            class="tagx -mr-0.5 grid h-3.5 w-0 place-items-center overflow-hidden rounded-full opacity-0 transition-all hover:bg-black/10 dark:hover:bg-white/15"
+            title="Remove tag"
+            aria-label="Remove tag {tag.name}"
+            onclick={(e) => {
+              e.stopPropagation();
+              void app.removeTagFromTask(todo.id, tag.id);
+            }}
+          >
+            <svg viewBox="0 0 20 20" fill="currentColor" class="h-2.5 w-2.5 shrink-0"><path d="M6.3 5.3a.7.7 0 011 0L10 8l2.7-2.7a.7.7 0 011 1L11 9l2.7 2.7a.7.7 0 01-1 1L10 10l-2.7 2.7a.7.7 0 01-1-1L9 9 6.3 6.3a.7.7 0 010-1z"/></svg>
+          </button>
         </span>
       {/each}
+      <span class="meta-edit quiet-tag"><TagAdder todoId={todo.id} current={tags} /></span>
     </div>
   </div>
 
@@ -241,3 +264,22 @@
     </svg>
   </button>
 </div>
+
+<style>
+  /* Empty "＋ project" / "＋ tag" pickers appear on row hover (or keyboard focus). */
+  .quiet .meta-edit,
+  .quiet-tag {
+    opacity: 0;
+    transition: opacity 0.15s;
+  }
+  :global(.group:hover) .quiet .meta-edit,
+  :global(.group:hover) .quiet-tag,
+  .meta-edit:focus-within {
+    opacity: 1;
+  }
+  .meta-edit { display: inline-flex; }
+  :global(.group) .tagchip:hover .tagx {
+    width: 14px;
+    opacity: 1;
+  }
+</style>

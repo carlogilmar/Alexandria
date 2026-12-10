@@ -368,5 +368,18 @@
         {/if}
       </div>
     </div>
+
+    <!-- Delete lives here, behind a confirmation (Sprint 84): the planner's
+         hover trash was too easy to hit by accident. -->
+    <footer class="flex shrink-0 items-center justify-end border-t border-neutral-200/60 px-5 py-2.5 dark:border-neutral-700/60">
+      <button
+        type="button"
+        class="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium text-neutral-500 transition-colors hover:bg-red-50 hover:text-red-600 dark:text-neutral-400 dark:hover:bg-red-950/40 dark:hover:text-red-400"
+        onclick={() => app.deleteTaskFromDetail(todo)}
+      >
+        <svg viewBox="0 0 20 20" fill="currentColor" class="h-3.5 w-3.5"><path fill-rule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zm-1 6a1 1 0 012 0v6a1 1 0 11-2 0V8zm4 0a1 1 0 112 0v6a1 1 0 11-2 0V8z" clip-rule="evenodd"/></svg>
+        Delete task
+      </button>
+    </footer>
   </div>
 </div>

@@ -195,6 +195,7 @@
 <aside
   class="relative isolate flex h-screen w-60 shrink-0 flex-col overflow-hidden border-r px-3 pb-2 pt-12"
   class:fx-bauhaus={theme.sidebarFx === "bauhaus"}
+  class:fx-ripple={theme.sidebarFx === "ripple"}
   class:dark={theme.isSidebarDark}
   style="background-color: var(--sidebar-bg); border-color: var(--sidebar-border);"
   data-tauri-drag-region
@@ -268,7 +269,7 @@
            in the Planner now (and the palette), so it has no button here. -->
       {@const todayActive = app.view === "list" && todaysList != null && app.selected?.id === todaysList.id}
       {@const plannerActive = app.view === "planner"}
-      {@const navBase = "relative flex h-12 flex-1 items-center gap-2.5 rounded-xl border px-3 text-left transition-colors"}
+      {@const navBase = "nav-btn relative flex h-12 flex-1 items-center gap-2.5 rounded-xl border px-3 text-left transition-colors"}
       {@const navOff = "border-neutral-200 bg-white hover:bg-neutral-100 dark:border-neutral-700 dark:bg-neutral-900 dark:hover:bg-neutral-800"}
       <div class="mb-3 flex gap-2" use:reveal={{ delay: 110 }}>
         <button
@@ -279,7 +280,7 @@
           aria-label="Today's list"
         >
           <!-- Day tile: today's date number -->
-          <span class="flex h-8 w-7 shrink-0 flex-col overflow-hidden rounded-md border border-blue-200 bg-white text-center dark:border-blue-800 dark:bg-neutral-900">
+          <span class="nav-ico flex h-8 w-7 shrink-0 flex-col overflow-hidden rounded-md border border-blue-200 bg-white text-center dark:border-blue-800 dark:bg-neutral-900">
             <span class="h-2 bg-blue-600 dark:bg-blue-500"></span>
             <span class="flex-1 text-[13px] font-bold leading-[22px] tabular-nums text-blue-700 dark:text-blue-300">{new Date().getDate()}</span>
           </span>
@@ -294,7 +295,7 @@
           aria-label="Week planner"
         >
           <!-- Week glyph: five day columns -->
-          <span class="flex h-8 w-7 shrink-0 items-end justify-center gap-[2px] rounded-md border border-teal-200 bg-white px-[3px] pb-[4px] pt-[6px] dark:border-teal-800 dark:bg-neutral-900">
+          <span class="nav-ico flex h-8 w-7 shrink-0 items-end justify-center gap-[2px] rounded-md border border-teal-200 bg-white px-[3px] pb-[4px] pt-[6px] dark:border-teal-800 dark:bg-neutral-900">
             {#each [10, 16, 12, 18, 8] as h, i (i)}
               <span class="w-[3px] rounded-sm bg-teal-500 dark:bg-teal-400" style="height:{h}px"></span>
             {/each}
@@ -455,4 +456,15 @@
     box-shadow: 0 2px 6px color-mix(in srgb, var(--accent-2) 35%, transparent);
   }
   .fx-bauhaus .add-btn:hover { background: color-mix(in srgb, var(--accent-2) 88%, #000); color: #fff; }
+  /* Ripple: the dot field glows behind the lower rail, so pinned rows sit on
+     solid near-black cards (the dark twin of the Bauhaus white cards). */
+  .fx-ripple .pin-row { background: #0b0d10; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5); margin-bottom: 3px; }
+  .fx-ripple .pin-row:hover { background: #1a1e24; }
+  .fx-ripple .pin-row.selected { background: color-mix(in srgb, var(--accent) 26%, #0b0d10); }
+  /* …and Today / Week use the same black, with the border in a quiet grey. */
+  .fx-ripple .nav-btn { background: #0b0d10; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5); }
+  /* the open one keeps its blue / teal border */
+  .fx-ripple .nav-btn:not(.border-blue-500):not(.border-teal-500) { border-color: #262b33; }
+  .fx-ripple .nav-btn:hover { background: #1a1e24; }
+  .fx-ripple .nav-ico { background: #0b0d10; }
 </style>

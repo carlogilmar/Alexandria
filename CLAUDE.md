@@ -64,15 +64,21 @@ src/
       HelpModal.svelte               # `?` shortcuts modal
       AddEntityModal.svelte          # "+ Add" picker from sidebar
       ListView/NoteView/ArticleView.svelte  # (WorkflowView removed — Sprint 50)
-      LibraryView.svelte             # "Library" — counting chips + latest ten
-                                     #   (Sprint 47; simplified Sprint 78)
+      HubView.svelte                 # The Hub: markdown tabs + the Library below
+                                     #   ("Everything", Sprint 84)
+      LibraryView.svelte             # counting chips + latest ten; rendered
+                                     #   `embedded` inside HubView (Sprint 84)
       MirrorView.svelte              # "The Mirror" — canvas data-portrait (Sprint 46)
       AtlasView / AtlasPanel.svelte  # "The Atlas" — hexagon map of notes/blueprints/
                                      #   boards + right panel (Sprint 80)
       CloseConfirm.svelte            # ⌘W / window-close confirmation (Sprint 80)
       GoToMenu.svelte                # toolbar "Go to": round compass button, opens on
-                                     #   hover; destinations + split / theme / tint
-                                     #   (Sprint 82; replaced TopNav; round in 83)
+                                     #   hover (sticks after a click); destinations +
+                                     #   Dark (on / scheduled) + Theme list (Sprint 84)
+      SidebarFx.svelte               # canvas theme animations: fireworks · meteor ·
+                                     #   bauhaus · ripple (`stage` = Focus variant)
+      TaskQuickAdd.svelte            # task add field: inline #tag / @project + hints
+      TagAdder.svelte                # "＋ tag" picker on task rows (Sprint 84)
       ProjectsView / ProjectView.svelte  # Projects index + a project page (Sprint 83)
       ProjectPicker.svelte           # the project chip + picker on notes, tasks,
                                      #   blueprints, boards, Library rows
@@ -93,10 +99,12 @@ src/
       IdChip.svelte
     stores/
       app.svelte.ts                  # SINGLE AppStore class — view + data + actions
-      theme.svelte.ts                # light/dark/system
+      theme.svelte.ts                # themes (tints, accents) + Dark mode on/scheduled
     atlas/hexgrid.ts                 # Atlas honeycomb geometry (pure, no DOM)
     ledger.ts                        # Ledger data shaping + thread suggestions (pure)
     banner.ts                        # note banner patterns from a seed (pure)
+    taskinput.ts                     # #tag / @project parsing for new tasks (pure)
+    mdrefs.ts                        # GitHub / Jira / Confluence URL chips + cards
     projects.ts                      # project content, weekly bricks, activity (pure)
     ipc.ts                           # all types + Tauri `invoke` wrappers
                                      # (garden.ts removed in Sprint 46)
@@ -113,7 +121,7 @@ src-tauri/
     db/
       mod.rs                         # pool setup + sqlx::migrate!()
       models.rs                      # ALL serde structs (serde camelCase)
-    error.rs markdown.rs lib.rs main.rs
+    error.rs lib.rs main.rs          # (markdown.rs list export removed Sprint 84)
   migrations/                        # 0001-… monotonic, auto-applied
   Cargo.toml tauri.conf.json
 
@@ -166,16 +174,17 @@ source of truth is `handleKeydown` in `routes/+page.svelte` and `HelpModal`):
 | ⌘K | Command palette · `?` help · Esc dismiss |
 
 ⌘6–⌘9 are unbound. Home is the sidebar logo (it left Go to as a duplicate);
-Library, Atlas, Mirror, Activity and Passwords are reached from Go to / the
-palette. The Library (`index`) is also
-rendered pre-filtered by the `blueprints` and `feedback` view values.
+Atlas, Mirror, Activity and Passwords are reached from Go to / the palette.
+The Library lives inside The Hub (Sprint 84): the `index`, `blueprints` and
+`feedback` view values render `HubView` scrolled to it, pre-filtered.
 
 The toolbar row (`routes/+page.svelte`, Sprint 82) shows, left to right: a
 show-sidebar button when it's hidden, the **back** button (`app.back()`, when
 `app.canGoBack`) — backed by `app.navStack`, a history stack each
 `select*`/`open*`/`goHome` pushes to — a **breadcrumb** (section / open item's
-name, `crumbs`), then a **"Search ⌘K"** field and **Go to**. Split view, the
-light/dark toggle and the sidebar-tint picker live in the Go to menu's foot. **⌘K opens `CommandPalette.svelte`** — the global finder: searches every
+name, `crumbs`), then a **"Search ⌘K"** field, a round **Split view** icon
+button and **Go to**. Dark mode (on / scheduled) and the theme list live in the
+Go to menu's foot (Sprint 84). **⌘K opens `CommandPalette.svelte`** — the global finder: searches every
 entity (client-side over loaded store state) + lists all destinations (with
 descriptions) + quick actions. It's the primary way to navigate/search; the
 sidebar box is todos-only. `FormattingHelp.svelte` (the in-app markdown
@@ -263,7 +272,8 @@ In `onConnect`, edges are rejected if either endpoint is `text`,
 ### IndexView → SummaryView → LibraryView
 
 The old free-text index doc is preserved in the `index_doc` table but
-not surfaced anywhere. `app.view = "index"` renders `LibraryView.svelte`
+not surfaced anywhere. Since Sprint 84 `app.view = "index"` renders `HubView`
+with `LibraryView` embedded below the tabs; before that it rendered `LibraryView.svelte`
 (Sprint 47; simplified in Sprint 78 to counting chips All · Notes ·
 Blueprints · Boards + the latest ten by `updatedAt` + "Show all", hover-only
 pin/archive/delete, an Archived link; no New button — create via the
@@ -473,7 +483,26 @@ numbered, applied at startup. To add one:
 4. Don't launch the app. The author runs `pnpm tauri dev` and checks
    that migrations apply and that the change works (see "When developing").
 
-Last updated: end of Sprint 83 (PROJECTS + a round Go to + five shortcuts. (1) PROJECTS: a project groups
+Last updated: end of Sprint 84 (THEMES, DARK MODE, ONE HUB, FASTER TASK FILING — no migration. (1) WORK REFS:
+`$lib/mdrefs.ts` turns GitHub PR/issue/commit, Jira and Confluence URLs into chips (in a sentence) or cards (alone
+on a line), plus a ```tracker list; offline, nothing fetched. (2) PROJECT PAGE: Overview (notes/blueprints/boards
+as LISTS, 8 then "Show all", filter past 8) + a Tasks tab. (3) ONE HUB: the Library is embedded under the Hub's
+tabs ("Everything"); `index`/`blueprints`/`feedback` render HubView `focusLibrary`; Hub left Go to. (4) THEMES:
+Ink (default), Blue, Fireworks, Meteor + NEW Bauhaus (light, canvas shapes) and Ripple (dark dot field); tints
+carry accent2/accent3 → `--accent-2`/`--accent-3`/`--hub-to`; the rest of the tints, aurora sidebar, random tint
+and light/dark/system removed. Readability: Bauhaus pinned rows = white cards + blue New…; Ripple pinned rows +
+Today/Week = near-black cards. (5) DARK MODE: its own switch (`darkSetting` off|on|scheduled, window may wrap
+midnight, 60 s re-check); dark = all black, themes set aside; picking a theme leaves dark (pauses a scheduled window
+until its end); schedule times are drafts until "Start schedule" (never goes dark while you set it up). (6) GO TO:
+Split moved to a round icon button beside it; 38 px, 6 px hit pad, 500 ms grace, sticky after click. (7) FOCUS
+follows the theme: every fx (Bauhaus as a scaled dark `stage` variant + dim layer), accent aurora otherwise,
+opaque contribution graph on a solid card. (8) TASKS: `#tag` / `@project` while typing (`taskinput.ts`,
+`TaskQuickAdd` with suggestions; planner adds parse too); rows edit project (`ProjectPicker`) and tags
+(`TagAdder`, hover × removes) in place; a Backlog fold-out on the daily list (＋ Today / delete). (9) PLANNER: "Move to…"
+menu on cards; DELETE moved into the task detail modal behind a confirm (`deleteTaskFromDetail`), edge auto-scroll while dragging. (10) REMOVED the list Export menu + store
+methods + `export_list_md`/`export_range_md`/`save_text_file` + `markdown.rs` (6 tests). 95 cargo tests +
+svelte-check + build pass. See documentation/SPRINT84.md.
+— earlier: Sprint 83 (PROJECTS + a round Go to + five shortcuts. (1) PROJECTS: a project groups
 work; tasks, notes, blueprints and boards each belong to AT MOST ONE (nullable `project_id`, migration `0037`,
 ON DELETE SET NULL). Backend `commands/projects.rs` (7 commands, 2 tests): CRUD (auto palette colour, status
 active|paused|done, plain-text brief), `list_project_links` (one UNION ALL), `set_item_project` (kind → fixed

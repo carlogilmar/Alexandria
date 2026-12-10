@@ -1,4 +1,4 @@
-import { confirm, save } from "@tauri-apps/plugin-dialog";
+import { confirm } from "@tauri-apps/plugin-dialog";
 import { theme } from "$lib/stores/theme.svelte";
 import { captureCheckinGif, checkinStamp } from "$lib/checkin";
 import { startVoiceRecording, type VoiceRecorder } from "$lib/voicenote";
@@ -23,9 +23,6 @@ import {
   updateTodo,
   deleteTodo,
   reorderTodos,
-  exportListMd,
-  exportRangeMd,
-  saveTextFile,
   searchTodos,
   getStats,
   getDailyStats,
@@ -172,6 +169,7 @@ import {
   type ProjectItemKind,
   type TaskRow,
 } from "$lib/ipc";
+import { parseTaskInput, type ParsedTask } from "$lib/taskinput";
 
 export function todayIso(): string {
   const d = new Date();
@@ -189,22 +187,6 @@ export function defaultListTitleForDate(dateIso: string): string {
     day: "numeric",
   });
   return `ToDo's of ${pretty}`;
-}
-
-function safeFilename(s: string): string {
-  return s.replace(/\s+/g, "_").replace(/[^\w.-]/g, "");
-}
-
-function daysAgoIso(n: number): string {
-  const d = new Date();
-  d.setDate(d.getDate() - n);
-  return d.toLocaleDateString("en-CA"); // YYYY-MM-DD
-}
-
-function firstOfMonthIso(): string {
-  const d = new Date();
-  d.setDate(1);
-  return d.toLocaleDateString("en-CA");
 }
 
 // A returnable location for the back button. Entity views carry their id.
@@ -1691,6 +1673,7 @@ class AppStore {
     // Drop it from whatever list is currently loaded (it left that list).
     this.todos = this.todos.filter((t) => t.id !== todo.id);
     if (this.selectedTodoId === todo.id) this.selectedTodoId = null;
+    if (!todo.completed) this.backlogTodos = [...this.backlogTodos, todo];
     await this.refreshLists();
     this.setFlash("Moved to backlog");
   }
@@ -1747,6 +1730,34 @@ class AppStore {
     await this.refreshSelectedTags();
   }
 
+  // Delete from the task detail modal, after a native confirmation. Drops the
+  // task from every loaded surface and closes the modal (the planner reloads
+  // its week when the modal closes).
+  async deleteTaskFromDetail(todo: Todo) {
+    const title = todo.text.length > 80 ? todo.text.slice(0, 80) + "…" : todo.text;
+    const ok = await confirm(`"${title}" will be deleted. This can't be undone.`, {
+      title: "Delete this task?",
+      kind: "warning",
+      okLabel: "Delete",
+      cancelLabel: "Keep",
+    });
+    if (!ok) return;
+    try {
+      await deleteTodo(todo.id);
+    } catch (e) {
+      this.setFlash(String(e));
+      return;
+    }
+    this.todos = this.todos.filter((t) => t.id !== todo.id);
+    this.homeTodos = this.homeTodos.filter((t) => t.id !== todo.id);
+    this.backlogTodos = this.backlogTodos.filter((t) => t.id !== todo.id);
+    this.taskRowsStale = true;
+    this.invalidateLedger();
+    await this.selectTodo(null);
+    await this.refreshLists();
+    this.setFlash("Task deleted");
+  }
+
   // Keep the open detail modal in sync when a mutation returns a fresh row.
   private patchDetail(updated: Todo) {
     if (this.detailTodo && this.detailTodo.id === updated.id) this.detailTodo = updated;
@@ -1792,6 +1803,36 @@ class AppStore {
     await removeTagFromTodo(this.selectedTodoId, tagId);
     await this.refreshSelectedTags();
     await this.reloadOpenListTags();
+  }
+
+  // Inline tag edits on a task row (Sprint 84) — any task, not only the one
+  // open in the detail window.
+  async addTagToTask(todoId: number, name: string) {
+    const trimmed = name.trim().replace(/^#/, "");
+    if (!trimmed) return;
+    try {
+      const known = this.allTags.find((t) => t.name.toLowerCase() === trimmed.toLowerCase());
+      await addTagToTodo(todoId, known?.name ?? trimmed);
+      if (!known) this.allTags = await listTags();
+      await this.afterTaskTagEdit(todoId);
+    } catch (e) {
+      this.setFlash(String(e));
+    }
+  }
+
+  async removeTagFromTask(todoId: number, tagId: number) {
+    try {
+      await removeTagFromTodo(todoId, tagId);
+      await this.afterTaskTagEdit(todoId);
+    } catch (e) {
+      this.setFlash(String(e));
+    }
+  }
+
+  private async afterTaskTagEdit(todoId: number) {
+    await this.reloadOpenListTags();
+    if (this.selectedTodoId === todoId) await this.refreshSelectedTags();
+    if (this.backlogTodos.some((t) => t.id === todoId)) await this.loadBacklogTodos();
   }
 
   // Keep the list view's per-row tag badges in sync after an edit in the
@@ -1988,10 +2029,71 @@ class AppStore {
     this.setFlash("List deleted");
   }
 
-  async addTodo(text: string) {
+  // `raw` may carry inline `#tag` / `@project` tokens (Sprint 84); they're
+  // stripped from the title and applied to the new task.
+  async addTodo(raw: string) {
     if (!this.selected) return;
-    const created = await createTodo(this.selected.id, text);
+    const parsed = parseTaskInput(raw, this.projects);
+    if (!parsed.text) return;
+    const listId = this.selected.id;
+    const created = await createTodo(listId, parsed.text);
     this.todos = [...this.todos, created];
+    if (await this.applyTaskMeta(created.id, parsed)) await this.loadTodoTags(listId);
+    await this.refreshLists();
+  }
+
+  // Apply parsed inline tags + project to a just-created task. Returns true
+  // when tags were added (the caller reloads its tag map).
+  private async applyTaskMeta(todoId: number, parsed: ParsedTask): Promise<boolean> {
+    try {
+      for (const name of parsed.tags) {
+        const known = this.allTags.find((t) => t.name.toLowerCase() === name.toLowerCase());
+        await addTagToTodo(todoId, known?.name ?? name);
+      }
+      if (parsed.tags.length) this.allTags = await listTags();
+      if (parsed.project) {
+        await this.setProject("task", todoId, parsed.project.id);
+        this.taskRowsStale = true;
+      }
+    } catch (e) {
+      this.setFlash(String(e));
+    }
+    return parsed.tags.length > 0;
+  }
+
+  // ---- Backlog drawer on a daily list (Sprint 84) ----
+  // The backlog's open tasks, shown in a fold-out panel on a day's list so
+  // they can be pulled in without going to the planner.
+  backlogTodos = $state<Todo[]>([]);
+  backlogTodoTags = $state<Record<number, Tag[]>>({});
+
+  async loadBacklogTodos() {
+    try {
+      const id = await this.ensureBacklog();
+      const [todos, links] = await Promise.all([listTodos(id), listTodoTags(id)]);
+      this.backlogTodos = todos.filter((t) => !t.completed);
+      const m: Record<number, Tag[]> = {};
+      for (const l of links) (m[l.todoId] ??= []).push({ id: l.id, name: l.name, color: l.color });
+      this.backlogTodoTags = m;
+    } catch (e) {
+      this.setFlash(String(e));
+    }
+  }
+
+  // Move a backlog task into the list that's open.
+  async pullBacklogTodoHere(todo: Todo) {
+    if (!this.selected) return;
+    const listId = this.selected.id;
+    await moveTodo(todo.id, listId);
+    this.backlogTodos = this.backlogTodos.filter((t) => t.id !== todo.id);
+    this.todos = await listTodos(listId);
+    await this.loadTodoTags(listId);
+    await this.refreshLists();
+  }
+
+  async deleteBacklogTodo(todo: Todo) {
+    await deleteTodo(todo.id);
+    this.backlogTodos = this.backlogTodos.filter((t) => t.id !== todo.id);
     await this.refreshLists();
   }
 
@@ -2043,60 +2145,6 @@ class AppStore {
       this.selected.id,
       this.todos.map((t) => t.id),
     );
-  }
-
-  // ---- Export ----
-
-  async copyCurrent() {
-    if (!this.selected) return;
-    const md = await exportListMd(this.selected.id);
-    await navigator.clipboard.writeText(md);
-    this.setFlash("Copied to clipboard");
-  }
-
-  async saveCurrent() {
-    if (!this.selected) return;
-    const md = await exportListMd(this.selected.id);
-    const name = `${this.selected.date}_${safeFilename(this.selected.title)}.md`;
-    const path = await save({
-      defaultPath: name,
-      filters: [{ name: "Markdown", extensions: ["md"] }],
-    });
-    if (!path) return;
-    await saveTextFile(path, md);
-    this.setFlash("Saved");
-  }
-
-  async saveRange(
-    from: string | null,
-    to: string | null,
-    suggestedName: string,
-  ) {
-    const md = await exportRangeMd(from, to);
-    const path = await save({
-      defaultPath: suggestedName,
-      filters: [{ name: "Markdown", extensions: ["md"] }],
-    });
-    if (!path) return;
-    await saveTextFile(path, md);
-    this.setFlash("Saved");
-  }
-
-  async saveThisWeek() {
-    const today = daysAgoIso(0);
-    const from = daysAgoIso(6);
-    await this.saveRange(from, today, `todos_week_${today}.md`);
-  }
-
-  async saveThisMonth() {
-    const today = daysAgoIso(0);
-    const from = firstOfMonthIso();
-    await this.saveRange(from, today, `todos_month_${today}.md`);
-  }
-
-  async saveEverything() {
-    const today = daysAgoIso(0);
-    await this.saveRange(null, null, `todos_all_${today}.md`);
   }
 
   // ---- Feedback kanban ----
@@ -2432,8 +2480,11 @@ class AppStore {
   async addWeekTask(date: string, text: string) {
     const t = text.trim();
     if (!t) return;
+    const parsed = parseTaskInput(t, this.projects);
+    if (!parsed.text) return;
     const list = await createList(defaultListTitleForDate(date), date);
-    await createTodo(list.id, t);
+    const created = await createTodo(list.id, parsed.text);
+    await this.applyTaskMeta(created.id, parsed);
     await this.reloadWeek();
     await this.refreshLists();
   }
@@ -2452,8 +2503,11 @@ class AppStore {
   async addWeekBacklogTask(text: string) {
     const t = text.trim();
     if (!t) return;
+    const parsed = parseTaskInput(t, this.projects);
+    if (!parsed.text) return;
     const id = await this.ensureBacklog();
-    await createTodo(id, t);
+    const created = await createTodo(id, parsed.text);
+    await this.applyTaskMeta(created.id, parsed);
     await this.reloadWeek();
     await this.refreshLists();
   }
