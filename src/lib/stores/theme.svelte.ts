@@ -48,7 +48,7 @@ export type Tint = {
   // Canvas particle surfaces (Sprint 65): a hand-rolled <canvas> animation
   // (SidebarFx.svelte) renders over `base` instead of the CSS aurora blobs.
   // Always dark surfaces (light text), light-mode only — like aurora.
-  fx?: "fireworks" | "meteor" | "bauhaus" | "ripple";
+  fx?: "fireworks" | "meteor" | "bauhaus" | "bauhaus-night" | "ripple";
   // Primary-action accent (buttons/CTAs follow the selected theme). For plain
   // hue tints it's derived from `hue`; animated/fx/ink tints set it explicitly.
   accent?: string;
@@ -105,6 +105,18 @@ export const SIDEBAR_TINTS: Tint[] = [
     fx: "bauhaus",
     accent: "#e63946",
     accent2: "#1d4ed8",
+    accent3: "#e9a426",
+  },
+  // The same shapes on a dark base (the look Focus mode uses for Bauhaus).
+  {
+    name: "bauhaus-night",
+    label: "Bauhaus night",
+    hue: null,
+    dark: true,
+    base: "#15171c",
+    fx: "bauhaus-night",
+    accent: "#e63946",
+    accent2: "#3b82f6",
     accent3: "#e9a426",
   },
   {

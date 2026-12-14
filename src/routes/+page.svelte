@@ -27,6 +27,7 @@
   import PasswordsView from "$lib/components/PasswordsView.svelte";
   import SecondaryPane from "$lib/components/SecondaryPane.svelte";
   import CloseConfirm from "$lib/components/CloseConfirm.svelte";
+  import ImageViewer from "$lib/components/ImageViewer.svelte";
 
   // Split (reference) pane: draggable divider between the main + reference pane.
   let splitFraction = $state(0.55);
@@ -404,6 +405,8 @@
 {#if app.helpOpen}
   <HelpModal />
 {/if}
+
+<ImageViewer />
 
 {#if closeConfirmOpen}
   <CloseConfirm onKeep={() => (closeConfirmOpen = false)} onClose={closeWindowNow} />

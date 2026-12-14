@@ -8,6 +8,7 @@ import { iconByShortcode, iconInlineSvg } from "$lib/storyIcons";
 import { cardAccent } from "$lib/cardColors";
 import { tagHue } from "$lib/badges";
 import { parseStages } from "$lib/stages";
+import { renderDiagram } from "$lib/diagram";
 import type { BlueprintEdge, BlueprintNode, FeedbackColumn, FeedbackCardSummary } from "$lib/ipc";
 import { renderMermaid } from "$lib/mermaid";
 import { addRefLinks, parseRefUrl, refIcon, type RefKind } from "$lib/mdrefs";
@@ -153,9 +154,10 @@ export function createMarkdownIt(): MarkdownIt {
     if (info === "compare" || info.startsWith("compare ")) {
       return renderCompare(tokens[idx].content, rawInfo.slice(7).trim(), md);
     }
-    // ```blueprint [title] → a small node-graph diagram from the import DSL.
-    if (info === "blueprint" || info.startsWith("blueprint ")) {
-      return renderBlueprint(tokens[idx].content, rawInfo.slice(9).trim(), md);
+    // ```diagram [title] → an editable node diagram stored as JSON (Sprint 85;
+    // replaced the read-only ```blueprint DSL block). See $lib/diagram.ts.
+    if (info === "diagram" || info.startsWith("diagram ")) {
+      return renderDiagram(tokens[idx].content, rawInfo.slice(7).trim(), md);
     }
     // ```links [title] → a "related items" list of internal entity links
     // ([label](note:5) etc.), one per line, rendered as icon+title+kind rows.
@@ -271,7 +273,21 @@ export function createMarkdownIt(): MarkdownIt {
   // a chip; a line that is only a link (or `[title](link)`) → a card.
   addRefLinks(md, withSourceRange);
 
+  // Every image gets a corner "expand" button that opens the full-screen
+  // viewer (ImageViewer.svelte) — handy for pasted diagram screenshots.
+  const defaultImage = md.renderer.rules.image!;
+  md.renderer.rules.image = (tokens, idx, opts, env, self) => {
+    const img = defaultImage(tokens, idx, opts, env, self);
+    return (
+      `<span class="md-imgbox">${img}` +
+      `<button class="md-img-zoom" type="button" title="View full size" aria-label="View image full size">` +
+      `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3h5v5M8 17H3v-5M17 3l-6 6M3 17l6-6"/></svg>` +
+      `</button></span>`
+    );
+  };
+
   // One delegated listener powers the copy buttons across every surface.
+  installImageZoom();
   installCodeCopy();
   installInlineCopy();
   installBlockImageCopy();
@@ -352,6 +368,30 @@ function addCollapsibleSections(md: MarkdownIt): void {
   md.renderer.rules.section_body_open = () =>
     '</summary><div class="md-section-body">';
   md.renderer.rules.section_close = () => "</div></details>";
+}
+
+// Delegated click for the image expand buttons: capture phase + stop so it
+// never trips a surface's click-to-edit. Announces the image with a window
+// event; ImageViewer (mounted once in +page.svelte) shows it.
+let imageZoomInstalled = false;
+function installImageZoom(): void {
+  if (imageZoomInstalled || typeof document === "undefined") return;
+  imageZoomInstalled = true;
+  document.addEventListener(
+    "click",
+    (e) => {
+      const btn = (e.target as Element | null)?.closest?.(".md-img-zoom");
+      if (!btn) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const img = btn.parentElement?.querySelector("img");
+      if (!img) return;
+      window.dispatchEvent(
+        new CustomEvent("md-image-zoom", { detail: { src: img.currentSrc || img.src, alt: img.alt } }),
+      );
+    },
+    true,
+  );
 }
 
 // Native <details> toggling is intercepted here (capture phase) so a click on a
@@ -1447,183 +1487,6 @@ function renderCompare(source: string, title: string, md: MarkdownIt): string {
       `<div class="md-cmp-layer md-cmp-after"><span class="md-cmp-tag">After</span><pre>${esc(after)}</pre></div>` +
       `</div></div>`,
     { gif: true },
-  );
-}
-
-// ```blueprint [title] → a SMALL node-graph diagram (the Blueprint import DSL,
-// rendered inline). Lines:
-//   Name: short description   → a box (title + optional desc)
-//   A -> B -> C               → edges (undefined names auto-create nodes)
-// Auto-laid-out into left→right layers (longest-path), drawn as pure SVG boxes +
-// animated dashed arrows. PNG-copyable; big diagrams still belong in Blueprints.
-let bpSeq = 0;
-function renderBlueprint(source: string, title: string, md: MarkdownIt): string {
-  const esc = (s: string) => md.utils.escapeHtml(s);
-  const order: string[] = [];
-  const nodes = new Map<
-    string,
-    { title: string; desc: string; color: string }
-  >();
-  const edges: { from: string; to: string }[] = [];
-  const ensure = (raw: string): string => {
-    const n = raw.trim();
-    if (!n) return "";
-    if (!nodes.has(n)) {
-      nodes.set(n, { title: n, desc: "", color: "" });
-      order.push(n);
-    }
-    return n;
-  };
-  for (const line of source.split("\n")) {
-    const t = line.trim();
-    if (!t) continue;
-    if (t.includes("->")) {
-      const parts = t.split(/->+/).map((p) => p.trim()).filter(Boolean);
-      let prev = "";
-      for (const p of parts) {
-        const n = ensure(p);
-        if (prev && n) edges.push({ from: prev, to: n });
-        prev = n;
-      }
-      continue;
-    }
-    // A node line: `Name: description [- color]`.
-    let body = t;
-    let color = "";
-    const cm = /\s+-\s+([a-zA-Z]+)\s*$/.exec(body);
-    if (cm && NAMED_COLORS[cm[1].toLowerCase()]) {
-      color = NAMED_COLORS[cm[1].toLowerCase()];
-      body = body.slice(0, cm.index).trim();
-    }
-    const c = body.indexOf(":");
-    const n = ensure(c >= 0 ? body.slice(0, c) : body);
-    const rec = nodes.get(n);
-    if (rec) {
-      const desc = c >= 0 ? body.slice(c + 1).trim() : "";
-      if (desc && !rec.desc) rec.desc = desc;
-      if (color) rec.color = color;
-    }
-  }
-  if (nodes.size === 0) return "";
-
-  // Longest-path layering (Kahn). Cycle leftovers fall back to layer 0.
-  const adj = new Map<string, string[]>();
-  const indeg = new Map<string, number>();
-  for (const n of order) {
-    adj.set(n, []);
-    indeg.set(n, 0);
-  }
-  for (const e of edges) {
-    adj.get(e.from)?.push(e.to);
-    indeg.set(e.to, (indeg.get(e.to) ?? 0) + 1);
-  }
-  const layer = new Map<string, number>();
-  const q = order.filter((n) => (indeg.get(n) ?? 0) === 0);
-  for (const n of q) layer.set(n, 0);
-  const left = new Map(indeg);
-  for (let h = 0; h < q.length; h++) {
-    const n = q[h];
-    for (const m of adj.get(n) ?? []) {
-      layer.set(m, Math.max(layer.get(m) ?? 0, (layer.get(n) ?? 0) + 1));
-      left.set(m, (left.get(m) ?? 0) - 1);
-      if ((left.get(m) ?? 0) === 0) q.push(m);
-    }
-  }
-  const byLayer = new Map<number, string[]>();
-  let maxLayer = 0;
-  for (const n of order) {
-    const L = layer.get(n) ?? 0;
-    if (!byLayer.has(L)) byLayer.set(L, []);
-    byLayer.get(L)!.push(n);
-    maxLayer = Math.max(maxLayer, L);
-  }
-
-  const BW = 178;
-  const BH = 62;
-  const GX = 66;
-  const GY = 26;
-  const PAD = 18;
-  let maxCount = 1;
-  for (let L = 0; L <= maxLayer; L++)
-    maxCount = Math.max(maxCount, (byLayer.get(L) ?? []).length);
-  const contentH = maxCount * BH + (maxCount - 1) * GY;
-  const contentW = (maxLayer + 1) * BW + maxLayer * GX;
-  const W = contentW + PAD * 2;
-  const H = contentH + PAD * 2;
-
-  const pos = new Map<string, { x: number; y: number }>();
-  for (let L = 0; L <= maxLayer; L++) {
-    const nl = byLayer.get(L) ?? [];
-    const layerH = nl.length * BH + (nl.length - 1) * GY;
-    const yStart = PAD + (contentH - layerH) / 2;
-    const x = PAD + L * (BW + GX);
-    nl.forEach((n, i) => pos.set(n, { x, y: yStart + i * (BH + GY) }));
-  }
-
-  // Edges: an SVG layer behind the cards (animated dashed, arrow at the target).
-  const arrow = `md-bp-arrow-${bpSeq++}`;
-  const edgeSvg = edges
-    .map((e) => {
-      const a = pos.get(e.from);
-      const b = pos.get(e.to);
-      if (!a || !b) return "";
-      const x1 = a.x + BW;
-      const y1 = a.y + BH / 2;
-      const x2 = b.x;
-      const y2 = b.y + BH / 2;
-      const dx = Math.max(24, Math.abs(x2 - x1) * 0.5);
-      return `<path class="md-bp-edge" marker-end="url(#${arrow})" d="M${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}"/>`;
-    })
-    .join("");
-  const edgeLayer =
-    `<svg class="md-bp-edges" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">` +
-    `<defs><marker id="${arrow}" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z"/></marker></defs>` +
-    `${edgeSvg}</svg>`;
-  // Nodes: HTML cards (left accent bar + shadow + centered title) like Blueprints.
-  const nodeHtml = order
-    .map((n) => {
-      const p = pos.get(n)!;
-      const rec = nodes.get(n)!;
-      const accent = rec.color || "#64748b";
-      return (
-        `<div class="md-bp-node" style="left:${p.x}px;top:${p.y}px;width:${BW}px;height:${BH}px;--bp-accent:${accent}">` +
-        `<div class="md-bp-t">${esc(rec.title)}</div>` +
-        (rec.desc ? `<div class="md-bp-d">${esc(rec.desc)}</div>` : "") +
-        `</div>`
-      );
-    })
-    .join("");
-  // Connection handles: a small dot wherever an edge meets a card (source
-  // right / target left), on a layer ABOVE the cards so they sit on the border.
-  const dotSet = new Set<string>();
-  for (const e of edges) {
-    const a = pos.get(e.from);
-    const b = pos.get(e.to);
-    if (!a || !b) continue;
-    dotSet.add(`${a.x + BW},${a.y + BH / 2}`);
-    dotSet.add(`${b.x},${b.y + BH / 2}`);
-  }
-  const dotsLayer = dotSet.size
-    ? `<svg class="md-bp-dots" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">` +
-      [...dotSet]
-        .map((p) => {
-          const [x, y] = p.split(",");
-          return `<circle class="md-bp-dot" cx="${x}" cy="${y}" r="4"/>`;
-        })
-        .join("") +
-      `</svg>`
-    : "";
-  const scene = `<div class="md-bp-scene" style="width:${W}px;height:${H}px">${edgeLayer}${nodeHtml}${dotsLayer}</div>`;
-  const bar = title
-    ? blockHeader(
-        title,
-        "",
-        `${nodes.size} node${nodes.size === 1 ? "" : "s"}`,
-        md,
-      )
-    : "";
-  return withImgCopy(
-    `<div class="md-blueprint">${bar}<div class="md-bp-canvas">${scene}</div></div>`,
   );
 }
 

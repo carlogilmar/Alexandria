@@ -59,7 +59,7 @@ The Library became the bottom half of **The Hub**:
 
 `theme.svelte.ts`, `SidebarFx.svelte`.
 
-Six themes remain:
+Seven themes:
 
 | Theme | Surface | Notes |
 |---|---|---|
@@ -68,6 +68,7 @@ Six themes remain:
 | Fireworks | night | canvas fx, accent rose |
 | Meteor shower | night | canvas fx, accent blue (unchanged) |
 | **Bauhaus** (new) | cream | red / blue / mustard shapes drift, turn and breathe |
+| **Bauhaus night** (new) | #15171c | the same shapes on a dark base, cream bar (the Focus look) |
 | **Ripple** (new) | #111418 | dot field pulsing outward in orange / sky / rose rings |
 
 The other tints, the aurora sidebar, "Surprise me" / random tint and the
@@ -88,8 +89,8 @@ and Hive (its colours, and no yellow).
 - Bauhaus: pinned rows are full-width **white cards**, and the New… button is
   solid `--accent-2` blue. A translucent veil and white title-only chips were
   tried and rejected first.
-- Ripple: pinned rows and the Today / Week buttons are solid **near-black
-  cards** (#0b0d10). The open Today / Week button keeps its blue / teal border.
+- Ripple and Bauhaus night: pinned rows and the Today / Week buttons are solid
+  **near-black cards** (#0b0d10; both share the `.fx-ripple` class). The open Today / Week button keeps its blue / teal border.
 - Ripple's dots fade toward the top of the rail, so the menu stays clear.
 
 ## Dark mode

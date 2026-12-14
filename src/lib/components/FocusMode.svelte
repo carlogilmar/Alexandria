@@ -175,7 +175,7 @@
     {#key theme.selectedFx}
       <SidebarFx fx={theme.selectedFx} stage />
     {/key}
-    {#if theme.selectedFx === "bauhaus"}
+    {#if theme.selectedFx === "bauhaus" || theme.selectedFx === "bauhaus-night"}
       <!-- flat bright shapes: dim them so the white text stays readable -->
       <div class="pointer-events-none absolute inset-0 z-0 bg-[#0b0d12]/45" aria-hidden="true"></div>
     {/if}

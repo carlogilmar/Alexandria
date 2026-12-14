@@ -4,6 +4,7 @@
   import { theme } from "$lib/stores/theme.svelte";
   import TagBadges from "$lib/components/TagBadges.svelte";
   import SidebarFx from "$lib/components/SidebarFx.svelte";
+  import TaskQuickAdd from "$lib/components/TaskQuickAdd.svelte";
   import { reveal } from "$lib/anim";
 
   let query = $state("");
@@ -195,7 +196,7 @@
 <aside
   class="relative isolate flex h-screen w-60 shrink-0 flex-col overflow-hidden border-r px-3 pb-2 pt-12"
   class:fx-bauhaus={theme.sidebarFx === "bauhaus"}
-  class:fx-ripple={theme.sidebarFx === "ripple"}
+  class:fx-ripple={theme.sidebarFx === "ripple" || theme.sidebarFx === "bauhaus-night"}
   class:dark={theme.isSidebarDark}
   style="background-color: var(--sidebar-bg); border-color: var(--sidebar-border);"
   data-tauri-drag-region
@@ -302,6 +303,12 @@
           </span>
           <span class="text-[13px] font-semibold text-neutral-800 dark:text-neutral-100">Week</span>
         </button>
+      </div>
+
+      <!-- Quick add to TODAY's list from anywhere (#tag / @project work here
+           too). Creates today's list on the first task if there isn't one. -->
+      <div class="quick-add mb-3" use:reveal={{ delay: 150 }}>
+        <TaskQuickAdd compact placeholder="＋ Add a task for today…" onAdd={(raw) => app.quickAddToday(raw)} />
       </div>
 
       <!-- + New — deliberately a quiet dashed OUTLINE so it never reads like
@@ -456,7 +463,7 @@
     box-shadow: 0 2px 6px color-mix(in srgb, var(--accent-2) 35%, transparent);
   }
   .fx-bauhaus .add-btn:hover { background: color-mix(in srgb, var(--accent-2) 88%, #000); color: #fff; }
-  /* Ripple: the dot field glows behind the lower rail, so pinned rows sit on
+  /* Ripple and Bauhaus night (both get .fx-ripple): the animation shows behind the lower rail, so pinned rows sit on
      solid near-black cards (the dark twin of the Bauhaus white cards). */
   .fx-ripple .pin-row { background: #0b0d10; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5); margin-bottom: 3px; }
   .fx-ripple .pin-row:hover { background: #1a1e24; }
@@ -466,5 +473,9 @@
   /* the open one keeps its blue / teal border */
   .fx-ripple .nav-btn:not(.border-blue-500):not(.border-teal-500) { border-color: #262b33; }
   .fx-ripple .nav-btn:hover { background: #1a1e24; }
+  /* Sidebar quick add: a solid field so it reads over every theme's canvas. */
+  .quick-add :global(input) { background-color: #fff; }
+  .dark .quick-add :global(input) { background-color: #171717; }
+  .fx-ripple .quick-add :global(input) { background-color: #0b0d10; border-color: #262b33; }
   .fx-ripple .nav-ico { background: #0b0d10; }
 </style>

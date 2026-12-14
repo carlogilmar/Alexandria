@@ -7,6 +7,7 @@
   //   fireworks     — periodic starbursts (core flash + radiating sparks)
   //   meteor        — a slow starfield crossed by shooting-star streaks
   //   bauhaus       — flat red / blue / mustard shapes on cream (LIGHT surface)
+  //   bauhaus-night — the same shapes on a dark base (also Focus's Bauhaus stage)
   //   ripple        — a dot field pulsing outward in orange / sky / rose rings
   //
   // Reduced-motion → one calm static frame, no animation. Re-inits when `fx`
@@ -14,7 +15,7 @@
 
   // `stage` = drawn full-screen behind Focus mode's light text (Bauhaus then
   // switches to a dark base and scales its shapes up).
-  let { fx, stage = false }: { fx: "fireworks" | "meteor" | "bauhaus" | "ripple"; stage?: boolean } = $props();
+  let { fx, stage = false }: { fx: "fireworks" | "meteor" | "bauhaus" | "bauhaus-night" | "ripple"; stage?: boolean } = $props();
 
   let canvas: HTMLCanvasElement;
 
@@ -140,7 +141,7 @@
     }
 
     // ------------------------------------------------------------------ //
-    else if (mode === "bauhaus") {
+    else if (mode === "bauhaus" || mode === "bauhaus-night") {
       // Bauhaus (Sprint 84) — a LIGHT surface: flat red, blue and mustard
       // shapes that float, turn and breathe on cream. Each motion is a slow
       // back-and-forth (ease-in-out, like CSS `alternate`).
@@ -148,10 +149,11 @@
       const swing = (t: number, secs: number, delay = 0) =>
         (1 - Math.cos((2 * Math.PI * (t / 1000 + delay)) / (2 * secs))) / 2;
       const lerp = (a: number, b: number, p: number) => a + (b - a) * p;
-      // On the Focus stage the same composition runs at screen size on a dark
-      // base (white text sits on top), with the bar flipped to cream.
-      const BG = stage ? "#15171c" : "#f3eee4";
-      const BAR = stage ? "#f3eee4" : INK;
+      // "Bauhaus night" and the Focus stage use a dark base with the bar
+      // flipped to cream; on the stage the shapes also scale to the screen.
+      const night = stage || mode === "bauhaus-night";
+      const BG = night ? "#15171c" : "#f3eee4";
+      const BAR = night ? "#f3eee4" : INK;
       const frame = (t: number) => {
         const k = stage ? Math.min(3, Math.max(1, Math.min(W / 240, H / 420))) : 1;
         ctx.globalAlpha = 1;

@@ -2042,6 +2042,36 @@ class AppStore {
     await this.refreshLists();
   }
 
+  // Sidebar quick add: put a task on TODAY's list from anywhere. Typing a task
+  // is an explicit action, so it creates today's list if there isn't one yet
+  // (same rule as the planner's add). Every open copy of today's tasks (the
+  // list view, Home's Today card, Focus) gets the new row.
+  async quickAddToday(raw: string) {
+    const parsed = parseTaskInput(raw, this.projects);
+    if (!parsed.text) return;
+    const date = todayIso();
+    const existing = this.lists
+      .filter((l) => l.date === date && !l.archived)
+      .reduce<(typeof this.lists)[number] | null>((a, b) => (a && a.id < b.id ? a : b), null);
+    let listId = existing?.id;
+    if (listId == null) {
+      const list = await createList(defaultListTitleForDate(date), date);
+      listId = list.id;
+      void this.maybeCaptureCheckin(list.id);
+    }
+    const created = await createTodo(listId, parsed.text);
+    const tagged = await this.applyTaskMeta(created.id, parsed);
+    if (this.selected?.id === listId) {
+      this.todos = [...this.todos, created];
+      if (tagged) await this.loadTodoTags(listId);
+    }
+    if (this.homeListId === listId) this.homeTodos = [...this.homeTodos, created];
+    if (this.focusListId === listId) this.focusTodos = [...this.focusTodos, created];
+    if (this.view === "planner") await this.reloadWeek();
+    await this.refreshLists();
+    this.setFlash(existing ? "Added to today" : "Created today's list and added the task");
+  }
+
   // Apply parsed inline tags + project to a just-created task. Returns true
   // when tags were added (the caller reloads its tag map).
   private async applyTaskMeta(todoId: number, parsed: ParsedTask): Promise<boolean> {

@@ -11,10 +11,13 @@
     placeholder = "What needs doing?",
     onAdd,
     input = $bindable(),
+    compact = false,
   }: {
     placeholder?: string;
     onAdd: (raw: string) => Promise<void> | void;
     input?: HTMLInputElement;
+    /** Small sidebar variant: slim field, no hint line, full-width suggestions. */
+    compact?: boolean;
   } = $props();
 
   let value = $state("");
@@ -105,7 +108,7 @@
   }
 </script>
 
-<form onsubmit={submit} class="relative mb-4">
+<form onsubmit={submit} class="relative {compact ? '' : 'mb-4'}">
   <input
     bind:this={input}
     bind:value
@@ -120,12 +123,12 @@
     }}
     onkeydown={onKeydown}
     onblur={() => (dismissed = true)}
-    class="w-full rounded-xl border border-neutral-200 bg-white/70 px-4 py-3 text-[15px] shadow-sm outline-none transition-shadow placeholder:text-neutral-400 focus:border-blue-300 focus:shadow focus:ring-2 focus:ring-blue-500/20 dark:border-neutral-700 dark:bg-neutral-900/40 dark:text-neutral-100 dark:placeholder:text-neutral-500"
+    class="{compact ? 'rounded-lg px-3 py-2 text-[13px]' : 'rounded-xl px-4 py-3 text-[15px]'} w-full border border-neutral-200 bg-white/70 shadow-sm outline-none transition-shadow placeholder:text-neutral-400 focus:border-blue-300 focus:shadow focus:ring-2 focus:ring-blue-500/20 dark:border-neutral-700 dark:bg-neutral-900/40 dark:text-neutral-100 dark:placeholder:text-neutral-500"
   />
 
   {#if suggestions.length > 0}
     <div
-      class="absolute left-3 top-full z-30 mt-1 w-72 overflow-hidden rounded-lg border border-neutral-200/80 bg-white py-1 text-sm shadow-lg dark:border-neutral-700/80 dark:bg-neutral-900"
+      class="absolute top-full z-30 mt-1 overflow-hidden {compact ? 'inset-x-0' : 'left-3 w-72'} rounded-lg border border-neutral-200/80 bg-white py-1 text-sm shadow-lg dark:border-neutral-700/80 dark:bg-neutral-900"
       role="listbox"
     >
       <p class="px-3 pb-1 pt-0.5 text-[10.5px] font-semibold uppercase tracking-wider text-neutral-400">
@@ -168,7 +171,7 @@
         <span class="rounded-full px-1.5 py-0.5 font-medium" style="background:{c}1f;color:{c}">#{known?.name ?? t}</span>
       {/each}
     </div>
-  {:else if !value}
+  {:else if !value && !compact}
     <p class="mt-1.5 px-1 text-[11px] text-neutral-400 dark:text-neutral-500">
       Type <kbd class="font-semibold">#</kbd> for a tag, <kbd class="font-semibold">@</kbd> for a project
     </p>

@@ -20,6 +20,8 @@
     replaceLinesInSource,
   } from "$lib/markdownit";
   import { hydrateStagesBlocks } from "$lib/stages";
+  import { diagramFence, hydrateDiagramBlocks, parseDiagram, type DiagramData } from "$lib/diagram";
+  import DiagramBlock from "$lib/components/DiagramBlock.svelte";
   import EntityLinkPicker from "$lib/components/EntityLinkPicker.svelte";
   import SlashMenu from "$lib/components/SlashMenu.svelte";
   import IconPicker from "$lib/components/IconPicker.svelte";
@@ -108,6 +110,7 @@
     // timeline edit coming back through `value` (the DOM is already up to date).
     const v = value;
     if (editing) return;
+    if (diagramEdit) return; // the diagram editor owns the source until Done
     if (v === tlLiveSource) return;
     draft = v;
     tlLiveSource = null;
@@ -163,11 +166,13 @@
     void hydrateBoardEmbeds(el);
     void hydrateBlueprintRefs(el);
     hydrateStagesBlocks(el);
+    hydrateDiagramBlocks(el);
     const mo = new MutationObserver(() => {
       hydrateMermaidBlocks(el, t);
       void hydrateBoardEmbeds(el);
       void hydrateBlueprintRefs(el);
       hydrateStagesBlocks(el);
+      hydrateDiagramBlocks(el);
     });
     mo.observe(el, { childList: true, subtree: true });
     return () => mo.disconnect();
@@ -217,6 +222,7 @@
 
   function startEditing() {
     if (readOnly) return;
+    if (diagramEdit) closeDiagram();
     // Ensure the buffer reflects the latest source (incl. any in-place timeline
     // edits that skipped the value→draft sync above).
     draft = tlLiveSource ?? value;
@@ -312,7 +318,7 @@
     }, 240);
   }
   function onPreviewMove(e: MouseEvent) {
-    if (readOnly || blockEdit || editing || noBlockEdit) return;
+    if (readOnly || blockEdit || diagramEdit || editing || noBlockEdit) return;
     const el = (e.target as HTMLElement).closest<HTMLElement>(
       "[data-line][data-end-line]",
     );
@@ -356,6 +362,87 @@
     blockEdit = null;
     blockPencilTop = null;
   }
+
+  // ---- ```diagram blocks (Sprint 85) ----
+  // "Edit" on a diagram mounts DiagramBlock OVER the block (outside {@html}, so
+  // re-renders can't wipe it). Every gesture rewrites the fence's lines and
+  // saves; `dgSource` is the latest source and the preview isn't rebuilt until
+  // Done (like the timeline's in-place edits), so the note doesn't flash.
+  let diagramEdit = $state<{
+    key: number;
+    start: number;
+    end: number;
+    title: string;
+    data: DiagramData;
+    el: HTMLElement;
+    top: number;
+    left: number;
+    width: number;
+  } | null>(null);
+  let diagramExpanded = $state(false);
+  let dgSource: string | null = null;
+  let dgSeq = 0;
+
+  function openDiagram(block: HTMLElement, full: boolean) {
+    const start = Number(block.dataset.line);
+    const end = Number(block.dataset.endLine);
+    if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) return;
+    const src = tlLiveSource ?? draft;
+    const lines = src.split("\n");
+    const open = /^\s*(`{3,}|~{3,})\s*diagram\b\s*(.*)$/i.exec(lines[start] ?? "");
+    if (!open) return;
+    const closed = end - 1 > start && /^\s*(`{3,}|~{3,})\s*$/.test(lines[end - 1] ?? "");
+    const body = lines.slice(start + 1, closed ? end - 1 : end).join("\n");
+    const parsed = parseDiagram(body);
+    if ("error" in parsed) {
+      app.setFlash(parsed.error);
+      return;
+    }
+    dgSource = src;
+    blockPencilTop = null;
+    diagramExpanded = full;
+    diagramEdit = {
+      key: ++dgSeq,
+      start,
+      end,
+      title: open[2].trim(),
+      data: parsed.data,
+      el: block,
+      top: block.offsetTop,
+      left: block.offsetLeft,
+      width: block.offsetWidth,
+    };
+  }
+
+  function onDiagramChange(d: DiagramData) {
+    const de = diagramEdit;
+    if (!de || dgSource == null) return;
+    const fence = diagramFence(de.title, d);
+    const next = replaceLinesInSource(dgSource, de.start, de.end, fence);
+    de.end = de.start + fence.split("\n").length;
+    dgSource = next;
+    tlLiveSource = next;
+    // Keep the (hidden) reading block the same height so the note below the
+    // editor doesn't shift or get covered.
+    const body = de.el.querySelector<HTMLElement>(".md-dg-body");
+    if (body) body.style.height = `${d.height}px`;
+    void onCommit(next);
+  }
+
+  function closeDiagram() {
+    if (!diagramEdit) return;
+    diagramEdit = null;
+    diagramExpanded = false;
+    if (dgSource != null && dgSource !== draft) draft = dgSource;
+    dgSource = null;
+    tlLiveSource = null;
+  }
+
+  function placeDiagram() {
+    const de = diagramEdit;
+    if (!de || !de.el.isConnected) return;
+    diagramEdit = { ...de, top: de.el.offsetTop, left: de.el.offsetLeft, width: de.el.offsetWidth };
+  }
   function onBlockKey(e: KeyboardEvent) {
     if (e.key === "Escape") {
       e.preventDefault();
@@ -383,6 +470,15 @@
     // Source-mutating clicks (checkbox / stepper / section toggle) only apply
     // when editable; a read-only reference just navigates links.
     if (!readOnly) {
+      // ```diagram: Edit (in place) / expand (full screen) → the node editor.
+      const dgBtn = target.closest<HTMLElement>(".md-dg-edit, .md-dg-expand");
+      if (dgBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        const block = dgBtn.closest<HTMLElement>(".md-diagram");
+        if (block) openDiagram(block, dgBtn.classList.contains("md-dg-expand"));
+        return;
+      }
       // Task checkboxes: flip the matching `[ ]`/`[x]` marker in the source and
       // persist — the re-render restores the checkbox from the new source.
       if (target instanceof HTMLInputElement && target.classList.contains("md-task")) {
@@ -812,6 +908,8 @@
   }
 </script>
 
+<svelte:window onresize={placeDiagram} />
+
 {#if editing}
   <div class="flex flex-col gap-1.5">
     <div class="flex items-center gap-2 text-[11px] text-neutral-400 dark:text-neutral-500">
@@ -999,6 +1097,19 @@
             <button type="button" class="rounded border border-neutral-200 px-2 py-1 text-xs text-neutral-600 dark:border-neutral-700 dark:text-neutral-300" onmousedown={(e) => e.preventDefault()} onclick={cancelBlock}>Cancel</button>
             <span class="ml-auto text-[10px] text-neutral-400">⌘↩ save · Esc cancel</span>
           </div>
+        </div>
+      {/if}
+      {#if diagramEdit}
+        <div class="absolute z-30" style="top: {diagramEdit.top}px; left: {diagramEdit.left}px; width: {diagramEdit.width}px;">
+          {#key diagramEdit.key}
+            <DiagramBlock
+              title={diagramEdit.title}
+              initial={diagramEdit.data}
+              bind:expanded={diagramExpanded}
+              onChange={onDiagramChange}
+              onDone={closeDiagram}
+            />
+          {/key}
         </div>
       {/if}
     </div>

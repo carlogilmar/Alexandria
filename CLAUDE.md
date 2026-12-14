@@ -78,6 +78,11 @@ src/
       SidebarFx.svelte               # canvas theme animations: fireworks · meteor ·
                                      #   bauhaus · ripple (`stage` = Focus variant)
       TaskQuickAdd.svelte            # task add field: inline #tag / @project + hints
+                                     #   (`compact` = the sidebar's add-to-today field)
+      DiagramBlock / DiagramCanvas.svelte  # the ```diagram note-block editor (xyflow,
+                                     #   own state; reuses Blueprint node components
+                                     #   via data callbacks — NOT BlueprintEditor)
+      ImageViewer.svelte             # full-size zoom/pan viewer for markdown images
       TagAdder.svelte                # "＋ tag" picker on task rows (Sprint 84)
       ProjectsView / ProjectView.svelte  # Projects index + a project page (Sprint 83)
       ProjectPicker.svelte           # the project chip + picker on notes, tasks,
@@ -104,6 +109,7 @@ src/
     ledger.ts                        # Ledger data shaping + thread suggestions (pure)
     banner.ts                        # note banner patterns from a seed (pure)
     taskinput.ts                     # #tag / @project parsing for new tasks (pure)
+    diagram.ts                       # ```diagram JSON format, reading view + edges
     mdrefs.ts                        # GitHub / Jira / Confluence URL chips + cards
     projects.ts                      # project content, weekly bricks, activity (pure)
     ipc.ts                           # all types + Tauri `invoke` wrappers
@@ -483,12 +489,29 @@ numbered, applied at startup. To add one:
 4. Don't launch the app. The author runs `pnpm tauri dev` and checks
    that migrations apply and that the change works (see "When developing").
 
-Last updated: end of Sprint 84 (THEMES, DARK MODE, ONE HUB, FASTER TASK FILING — no migration. (1) WORK REFS:
+Last updated: end of Sprint 85 (EDITABLE DIAGRAMS IN NOTES + sidebar quick add + image viewer — no migration,
+no backend change. (1) ```diagram [title]: a small Blueprint-style node diagram that LIVES IN THE NOTE as JSON
+in the fence (one node/edge per line, numeric local ids; `$lib/diagram.ts` parse/serialize/`diagramFence`).
+Reading view = `renderDiagram` (HTML cards/text/frames at saved positions on a dot grid) + `hydrateDiagramBlocks`
+(measures, draws bezier edges + labels, fits the scene; one ResizeObserver). Edit / expand mounts `DiagramBlock`
+OVER the block in MarkdownEditor (outside `{@html}`); every gesture rewrites the fence lines
+(`replaceLinesInSource`) and saves, the preview isn't rebuilt until Done (`dgSource`, value→draft sync paused).
+`DiagramCanvas` is a SEPARATE small copy of the canvas (cards, text, frames, labelled edges, height grip,
+⌘/pinch zoom, Done/Esc/click-outside) — BlueprintEditor untouched; `BlueprintCardNode` gained optional
+`onUpdate`/`onResize`/`onColor` data callbacks (absent → Blueprint store). Full screen = a centred ≤1100×720
+window lifted to <body> (under the toolbar otherwise). The old ```blueprint arrow-DSL block was REMOVED
+(renderer + CSS). Slash "Diagram (editable)" id `nodediagram` (mermaid relabelled "Mermaid diagram"; duplicate
+slash ids break the menu's keyed each). (2) SIDEBAR QUICK ADD: `TaskQuickAdd compact` under Today/Week →
+`app.quickAddToday` (creates today's list on first add, syncs list/Home/Focus/planner). (3) IMAGE VIEWER: a
+corner expand button on every markdown image (`.md-imgbox`, `installImageZoom` → `md-image-zoom` event) opens
+`ImageViewer` (fit, wheel/pinch zoom at cursor, drag pan, dbl-click fit/100 %, keys − + 0 1, Esc). svelte-check +
+build pass. See documentation/SPRINT85.md.
+— earlier: Sprint 84 (THEMES, DARK MODE, ONE HUB, FASTER TASK FILING — no migration. (1) WORK REFS:
 `$lib/mdrefs.ts` turns GitHub PR/issue/commit, Jira and Confluence URLs into chips (in a sentence) or cards (alone
 on a line), plus a ```tracker list; offline, nothing fetched. (2) PROJECT PAGE: Overview (notes/blueprints/boards
 as LISTS, 8 then "Show all", filter past 8) + a Tasks tab. (3) ONE HUB: the Library is embedded under the Hub's
 tabs ("Everything"); `index`/`blueprints`/`feedback` render HubView `focusLibrary`; Hub left Go to. (4) THEMES:
-Ink (default), Blue, Fireworks, Meteor + NEW Bauhaus (light, canvas shapes) and Ripple (dark dot field); tints
+Ink (default), Blue, Fireworks, Meteor + NEW Bauhaus (light, canvas shapes), Bauhaus night (same shapes, dark — the Focus look) and Ripple (dark dot field); tints
 carry accent2/accent3 → `--accent-2`/`--accent-3`/`--hub-to`; the rest of the tints, aurora sidebar, random tint
 and light/dark/system removed. Readability: Bauhaus pinned rows = white cards + blue New…; Ripple pinned rows +
 Today/Week = near-black cards. (5) DARK MODE: its own switch (`darkSetting` off|on|scheduled, window may wrap

@@ -1187,150 +1187,6 @@ html.dark .markdown-body .md-cmp-layer pre {
 @keyframes md-cmp-b { 0%, 42% { opacity: 1; } 50%, 92% { opacity: 0; } 100% { opacity: 1; } }
 @keyframes md-cmp-a { 0%, 42% { opacity: 0; } 50%, 92% { opacity: 1; } 100% { opacity: 0; } }
 
-/* ```blueprint — a small node-graph like the Blueprints canvas: a dot-grid,
-   HTML cards (left accent bar + shadow + centered title), animated arrows. */
-.markdown-body .md-blueprint {
-  margin: 0.7rem 0;
-  border: 1px solid rgba(0, 0, 0, 0.12);
-  border-radius: 10px;
-  overflow: hidden;
-  background: #ffffff;
-}
-html.dark .markdown-body .md-blueprint {
-  border-color: rgba(255, 255, 255, 0.14);
-  background: #171e29;
-}
-.markdown-body .md-bp-canvas {
-  overflow-x: auto;
-}
-/* The canvas: a dot grid, like the Blueprint editor's background. Stretches to
-   fill the whole block (min-width:100%) so there are no white margins; the
-   layout's own padding keeps the cards off the edges. */
-.markdown-body .md-bp-scene {
-  position: relative;
-  min-width: 100%;
-  box-sizing: border-box;
-  background-color: #fbfbfc;
-  background-image: radial-gradient(
-    circle,
-    rgba(0, 0, 0, 0.14) 1px,
-    transparent 1.4px
-  );
-  background-size: 16px 16px;
-}
-html.dark .markdown-body .md-bp-scene {
-  background-color: #10151f;
-  background-image: radial-gradient(
-    circle,
-    rgba(255, 255, 255, 0.13) 1px,
-    transparent 1.4px
-  );
-}
-/* Pinned top-left at its natural W×H so the viewBox maps 1:1 to the cards'
-   pixel positions (stretching would scale + misalign the arrows). */
-.markdown-body .md-bp-edges {
-  position: absolute;
-  left: 0;
-  top: 0;
-  overflow: visible;
-  z-index: 0;
-}
-.markdown-body .md-bp-edge {
-  fill: none;
-  stroke: #64748b;
-  stroke-width: 2;
-  stroke-dasharray: 6 4;
-  animation: md-bp-march 0.5s linear infinite;
-}
-html.dark .markdown-body .md-bp-edge {
-  stroke: #94a3b8;
-}
-.markdown-body .md-bp-edges marker path {
-  fill: #64748b;
-}
-html.dark .markdown-body .md-bp-edges marker path {
-  fill: #94a3b8;
-}
-@keyframes md-bp-march {
-  to {
-    stroke-dashoffset: -20;
-  }
-}
-/* Connection handles — dots on the card border where an edge attaches. */
-.markdown-body .md-bp-dots {
-  position: absolute;
-  left: 0;
-  top: 0;
-  overflow: visible;
-  z-index: 2;
-  pointer-events: none;
-}
-.markdown-body .md-bp-dot {
-  fill: #64748b;
-  stroke: #ffffff;
-  stroke-width: 1.5;
-}
-html.dark .markdown-body .md-bp-dot {
-  fill: #94a3b8;
-  stroke: #1b2333;
-}
-/* Card node — mirrors the Blueprint card: accent left bar, shadow, bold
-   centered title, muted description (clamped to 2 lines). */
-.markdown-body .md-bp-node {
-  position: absolute;
-  z-index: 1;
-  box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  padding: 7px 11px 7px 12px;
-  border-radius: 8px;
-  border-left: 4px solid var(--bp-accent, #64748b);
-  background: #ffffff;
-  box-shadow:
-    0 1px 2px rgba(0, 0, 0, 0.08),
-    0 0 0 1px rgba(0, 0, 0, 0.07);
-  text-align: center;
-  overflow: hidden;
-}
-html.dark .markdown-body .md-bp-node {
-  background: #1b2333;
-  box-shadow:
-    0 1px 2px rgba(0, 0, 0, 0.4),
-    0 0 0 1px rgba(255, 255, 255, 0.1);
-}
-.markdown-body .md-bp-t {
-  font: 650 15px/1.2 system-ui, sans-serif;
-  letter-spacing: -0.01em;
-  color: #171717;
-  word-break: break-word;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-html.dark .markdown-body .md-bp-t {
-  color: #e5e5e5;
-}
-.markdown-body .md-bp-d {
-  margin-top: 3px;
-  font: 400 11.5px/1.35 system-ui, sans-serif;
-  color: #171717;
-  opacity: 0.78;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-html.dark .markdown-body .md-bp-d {
-  color: #e5e5e5;
-}
-@media (prefers-reduced-motion: reduce) {
-  .markdown-body .md-bp-edge {
-    animation: none;
-  }
-}
-
 /* ```board <id> — a read-only embed of a feedback board (mini kanban). */
 .markdown-body .md-board-embed {
   margin: 0.7rem 0;
@@ -3234,3 +3090,95 @@ html.dark .markdown-body .md-tracker-label.muted { color: rgba(255, 255, 255, 0.
   color: rgba(0, 0, 0, 0.45); background: rgba(0, 0, 0, 0.02); border-bottom: 1px solid rgba(0, 0, 0, 0.06);
 }
 html.dark .markdown-body .md-tracker-group { color: rgba(255, 255, 255, 0.45); background: rgba(255, 255, 255, 0.03); border-bottom-color: rgba(255, 255, 255, 0.07); }
+
+/* Image expand button (any rendered markdown image) → ImageViewer. */
+.md-imgbox { position: relative; display: inline-block; max-width: 100%; vertical-align: top; }
+.md-imgbox > img { display: block; }
+.md-img-zoom {
+  position: absolute; top: 8px; right: 8px; display: grid; place-items: center;
+  width: 30px; height: 30px; border-radius: 8px; cursor: pointer;
+  color: #fff; background: rgb(17 17 20 / 0.72); border: 1px solid rgb(255 255 255 / 0.18);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.25); backdrop-filter: blur(4px);
+  opacity: 0; transition: opacity 0.15s, background 0.15s;
+}
+.md-img-zoom svg { width: 15px; height: 15px; }
+.md-imgbox:hover .md-img-zoom, .md-img-zoom:focus-visible { opacity: 1; }
+.md-img-zoom:hover { background: var(--accent, #2563eb); }
+
+/* ```diagram — an editable node diagram in a note (Sprint 85). The reading
+   view mirrors the Blueprint canvas: dot grid, accent-barred cards, frames,
+   dashed edges. The editor (DiagramBlock.svelte) sits over it while editing. */
+.markdown-body .md-diagram {
+  margin: 1rem 0; border: 1px solid #e5e5e5; border-radius: 12px; overflow: hidden; background: #fff;
+}
+html.dark .markdown-body .md-diagram { border-color: #2e2e33; background: #141416; }
+.md-dg-head {
+  display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 8px 0 12px; box-sizing: border-box;
+  border-bottom: 1px solid #ececee; font-size: 13px;
+}
+html.dark .md-dg-head { border-color: #26262a; }
+.md-dg-icon { display: grid; color: var(--accent, #2563eb); }
+.md-dg-icon svg { width: 16px; height: 16px; }
+.md-dg-title { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.md-dg-meta { color: #a1a1aa; font-size: 11.5px; white-space: nowrap; }
+.md-dg-actions { margin-left: auto; display: flex; gap: 4px; }
+.md-dg-btn {
+  display: none; align-items: center; gap: 5px; height: 28px; padding: 0 9px; border-radius: 7px;
+  font-size: 12px; font-weight: 600; color: #52525b; background: transparent; cursor: pointer;
+  border: 1px solid #e4e4e7;
+}
+.md-dg-btn svg { width: 14px; height: 14px; }
+.md-dg-btn:hover { color: var(--accent, #2563eb); border-color: color-mix(in srgb, var(--accent, #2563eb) 45%, transparent); }
+html.dark .md-dg-btn { color: #d4d4d8; border-color: #3a3a40; }
+/* Edit controls only where the note can be edited (MarkdownEditor's preview). */
+[data-md-sections="persist"] .md-dg-btn { display: inline-flex; }
+.md-dg-body {
+  position: relative; overflow: hidden;
+  background-color: #fafafa;
+  background-image: radial-gradient(circle, #d4d4d8 1px, transparent 1.2px);
+  background-size: 20px 20px;
+}
+html.dark .md-dg-body { background-color: #111113; background-image: radial-gradient(circle, #34343a 1px, transparent 1.2px); }
+.md-dg-empty { display: grid; place-items: center; }
+.md-dg-start {
+  display: none; padding: 8px 14px; border-radius: 999px; font-size: 13px; font-weight: 600; cursor: pointer;
+  color: var(--accent, #2563eb); background: #fff;
+  border: 1px dashed color-mix(in srgb, var(--accent, #2563eb) 50%, transparent);
+}
+html.dark .md-dg-start { background: #18181b; }
+[data-md-sections="persist"] .md-dg-start { display: inline-block; }
+.md-dg-err { padding: 14px 16px; font-size: 13px; color: #b91c1c; }
+.md-dg-scene { position: absolute; left: 0; top: 0; transform-origin: 0 0; opacity: 0; transition: opacity .15s; }
+.md-dg-scene.md-dg-ready { opacity: 1; }
+.md-dg-edges { position: absolute; overflow: visible; pointer-events: none; }
+.md-dg-edges path { fill: none; stroke: #a1a1aa; stroke-width: 1.6; stroke-dasharray: 6 4; }
+html.dark .md-dg-edges path { stroke: #6b6b73; }
+.md-dg-elabel { display: flex; justify-content: center; }
+.md-dg-elabel span {
+  max-width: 180px; padding: 2px 7px; border-radius: 6px; font-size: 11px; line-height: 16px; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; background: #fff; color: #3f3f46; border: 1px solid #e4e4e7;
+}
+html.dark .md-dg-elabel span { background: #1c1c1f; color: #e4e4e7; border-color: #34343a; }
+.md-dg-card {
+  position: absolute; box-sizing: border-box; padding: 12px 14px 12px 18px; border-radius: 10px;
+  background: #fff; border: 1px solid #e4e4e7; box-shadow: 0 2px 6px rgb(0 0 0 / 0.06);
+  --dg-accent: hsl(220 10% 62%);
+}
+.md-dg-card::before {
+  content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 5px; border-radius: 10px 0 0 10px; background: var(--dg-accent);
+}
+.md-dg-card.md-dg-tinted { background: hsl(var(--dg-h) 75% 97%); }
+html.dark .md-dg-card { background: #262626; border-color: #3a3a3a; --dg-accent: hsl(220 10% 45%); }
+html.dark .md-dg-card.md-dg-tinted { background: hsl(var(--dg-h) 26% 15%); }
+.md-dg-ctitle { font-weight: 700; font-size: 14px; text-align: center; line-height: 1.3; color: #18181b; }
+html.dark .md-dg-ctitle { color: #f4f4f5; }
+.md-dg-desc { margin-top: 4px; font-size: 12px; line-height: 1.45; text-align: center; color: #52525b; }
+html.dark .md-dg-desc { color: #a1a1aa; }
+.md-dg-text { position: absolute; box-sizing: border-box; padding: 6px 8px; font-size: 13px; line-height: 1.45; color: #3f3f46; }
+html.dark .md-dg-text { color: #d4d4d8; }
+.md-dg-frame {
+  position: absolute; box-sizing: border-box; border: 1.5px dashed hsl(215 18% 58% / 0.75); border-radius: 12px;
+  background: hsl(215 30% 55% / 0.05);
+}
+.md-dg-frame span { position: absolute; top: 7px; left: 14px; font-size: 12px; font-weight: 600; color: hsl(215 15% 45%); }
+html.dark .md-dg-frame span { color: hsl(215 15% 70%); }

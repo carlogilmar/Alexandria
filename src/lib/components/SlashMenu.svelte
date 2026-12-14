@@ -76,8 +76,8 @@
     "\n```compare Batched read\nSELECT * FROM todos WHERE list_id = ?;\n---\nSELECT id, title FROM todos\nWHERE list_id IN (?, ?, ?) AND archived = 0;\n```\n";
   const LIST =
     "\n```list\nFirst idea — an optional description - violet\nSecond idea - teal\nThird idea\n```\n";
-  const BLUEPRINT =
-    "\n```blueprint Request flow\nClient: sends request - blue\nAPI: validates & routes - violet\nDB: reads rows - teal\nClient -> API -> DB\n```\n";
+  // An empty ```diagram opens as "Start drawing" (Sprint 85).
+  const DIAGRAM = "\n```diagram Diagram\n```\n";
   const BOARD = "\n{{board 1}}\n";
   const BLUEPRINT_REF = "\n{{blueprint 1}}\n";
   const SLIDES =
@@ -134,8 +134,8 @@
     { id: "stages", label: "Stages tree", icon: "🫧", cat: "Charts & visuals", keywords: "stages tree strata milestones bubbles roadmap phases haeckel magnitude timeline plan", snippet: STAGES },
     { id: "slides", label: "Slides", icon: "▭", cat: "Charts & visuals", keywords: "slides deck presentation present slideshow centered big text pitch", snippet: SLIDES },
     { id: "timeline", label: "Timeline", icon: "🕰️", cat: "Charts & visuals", keywords: "timeline milestones roadmap phases dates schedule history progress chronology plan", snippet: TIMELINE },
-    { id: "blueprint", label: "Blueprint (diagram)", icon: "🗺", cat: "Charts & visuals", keywords: "blueprint diagram nodes boxes graph connect arrows dsl", snippet: BLUEPRINT },
-    { id: "diagram", label: "Diagram", icon: "📈", cat: "Charts & visuals", keywords: "mermaid flowchart graph", snippet: MERMAID },
+    { id: "nodediagram", label: "Diagram (editable)", icon: "🗺", cat: "Charts & visuals", keywords: "diagram blueprint nodes cards boxes graph connect arrows flow canvas draw", snippet: DIAGRAM },
+    { id: "diagram", label: "Mermaid diagram", icon: "📈", cat: "Charts & visuals", keywords: "mermaid flowchart graph", snippet: MERMAID },
     { id: "cards", label: "Cards", icon: "▤", cat: "Charts & visuals", keywords: "dashboard links tiles heading section", snippet: CARDS },
     { id: "bar-chart", label: "Bar chart", icon: "▊", cat: "Charts & visuals", keywords: "chart graph bar data viz", snippet: BAR_CHART },
     { id: "donut-chart", label: "Donut chart", icon: "◑", cat: "Charts & visuals", keywords: "chart pie donut data viz", snippet: DONUT_CHART },
