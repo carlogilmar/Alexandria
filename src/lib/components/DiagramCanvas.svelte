@@ -1,10 +1,13 @@
 <script lang="ts">
   // The ```diagram block's node editor (Sprint 85). A small, self-contained
-  // copy of the Blueprint canvas — cards, text, frames and labelled edges —
-  // that keeps its own state and hands the whole diagram back through
-  // `onChange` after every gesture (drag end, connect, delete, edit, resize).
-  // It deliberately does NOT share code with BlueprintEditor (the flagship);
-  // it only reuses the node components, through their data callbacks.
+  // canvas — cards, text and headers with labelled connections — that keeps
+  // its own state and hands the whole diagram back through `onChange` after
+  // every gesture. It does NOT share code with BlueprintEditor (the flagship).
+  //
+  // Connecting: click a card's dot, then click another card (or drag from a
+  // dot, as in Blueprints). xyflow's own click-to-connect is turned off — a
+  // plain click on a dot silently armed it, which made later drags fail.
+  // Colour, label and delete live in a selection toolbar; delete asks first.
   import { untrack } from "svelte";
   import {
     Background,
@@ -19,15 +22,15 @@
     type NodeTypes,
   } from "@xyflow/svelte";
   import { theme } from "$lib/stores/theme.svelte";
-  import BlueprintCardNode from "$lib/components/BlueprintCardNode.svelte";
-  import BlueprintFrameNode from "$lib/components/BlueprintFrameNode.svelte";
-  import MapTextNode from "$lib/components/MapTextNode.svelte";
+  import { CARD_COLORS, cardAccent } from "$lib/cardColors";
+  import DiagramNode from "$lib/components/DiagramNode.svelte";
   import {
+    CARD_W,
     DIAGRAM_MAX_HEIGHT,
     DIAGRAM_MIN_HEIGHT,
     type DiagramData,
     type DiagramKind,
-    type DiagramNode,
+    type DiagramNode as DNode,
     type Side,
   } from "$lib/diagram";
 
@@ -47,89 +50,70 @@
 
   const flow = useSvelteFlow();
 
+  const TYPE_OF: Record<DiagramKind, string> = { card: "dgCard", text: "dgText", header: "dgHeader" };
+  const KIND_OF: Record<string, DiagramKind> = { dgCard: "card", dgText: "text", dgHeader: "header" };
   const nodeTypes: NodeTypes = {
-    bpCard: BlueprintCardNode as unknown as NodeTypes[string],
-    bpFrame: BlueprintFrameNode as unknown as NodeTypes[string],
-    textNote: MapTextNode as unknown as NodeTypes[string],
+    dgCard: DiagramNode as unknown as NodeTypes[string],
+    dgText: DiagramNode as unknown as NodeTypes[string],
+    dgHeader: DiagramNode as unknown as NodeTypes[string],
   };
-  const KIND_OF: Record<string, DiagramKind> = { bpCard: "card", bpFrame: "frame", textNote: "text" };
   const EDGE_STYLE = "stroke-dasharray: 6 4;";
 
-  // ---- node callbacks (stable, so node data identity stays meaningful) ----
-  function patch(id: number, fn: (n: Node) => Node) {
+  // ---- nodes ----
+  function onEdit(id: number, patch: { title?: string; desc?: string; text?: string }) {
     const key = String(id);
-    flowNodes = flowNodes.map((n) => (n.id === key ? fn(n) : n));
+    flowNodes = flowNodes.map((n) => (n.id === key ? { ...n, data: { ...n.data, ...patch, fresh: false } } : n));
     save();
   }
-  const onCardUpdate = (id: number, t: string | null, d: string | null) =>
-    patch(id, (n) => ({
-      ...n,
-      data: { ...n.data, ...(t != null ? { title: t } : {}), ...(d != null ? { description: d } : {}) },
-    }));
-  const onCardColor = (id: number, color: string | null) =>
-    patch(id, (n) => ({ ...n, data: { ...n.data, color } }));
-  const onResize = (id: number, width: number, height: number) =>
-    patch(id, (n) => ({ ...n, width, height }));
-  const onContent = (id: number, content: string) =>
-    patch(id, (n) => ({ ...n, data: { ...n.data, content } }));
-
-  function toFlowNode(n: DiagramNode): Node {
-    const position = { x: n.x, y: n.y };
-    if (n.kind === "frame") {
-      return {
-        id: String(n.id), type: "bpFrame", zIndex: 0, position,
-        width: n.w ?? 420, height: n.h ?? 300,
-        data: { nodeId: n.id, content: n.text ?? "", color: null, onCommitContent: onContent, onResizeEnd: onResize },
-      };
-    }
-    if (n.kind === "text") {
-      return {
-        id: String(n.id), type: "textNote", zIndex: 1, position,
-        width: n.w ?? 220, height: n.h ?? 90,
-        data: { mapNodeId: n.id, content: n.text ?? "", onCommitContent: onContent, onResizeEnd: onResize },
-      };
-    }
+  function toFlowNode(n: DNode, fresh = false): Node {
     return {
-      id: String(n.id), type: "bpCard", zIndex: 1, position,
-      width: n.w ?? 240, height: n.h,
+      id: String(n.id),
+      type: TYPE_OF[n.kind],
+      zIndex: 1,
+      position: { x: n.x, y: n.y },
+      width: n.kind === "card" ? (n.w ?? CARD_W) : undefined,
       data: {
-        nodeId: n.id, title: n.title ?? "", description: n.desc ?? "", color: n.color ?? null, imageUrl: null,
-        onUpdate: onCardUpdate, onResize, onColor: onCardColor,
+        kind: n.kind,
+        nodeId: n.id,
+        title: n.title ?? "",
+        desc: n.desc ?? "",
+        color: n.color ?? null,
+        text: n.text ?? "",
+        fresh,
+        onEdit,
       },
     };
   }
+  function toFlowEdge(e: { from: number; to: number; fh?: Side; th?: Side; label?: string }): Edge {
+    return {
+      id: `e${e.from}-${e.to}`,
+      source: String(e.from),
+      target: String(e.to),
+      sourceHandle: e.fh,
+      targetHandle: e.th,
+      label: e.label,
+      animated: true,
+      style: EDGE_STYLE,
+    };
+  }
 
-  let flowNodes = $state.raw<Node[]>(untrack(() => initial.nodes.map(toFlowNode)));
-  let flowEdges = $state.raw<Edge[]>(
-    untrack(() =>
-      initial.edges.map((e) => ({
-        id: `e${e.from}-${e.to}`,
-        source: String(e.from),
-        target: String(e.to),
-        sourceHandle: e.fh,
-        targetHandle: e.th,
-        label: e.label,
-        animated: true,
-        style: EDGE_STYLE,
-      })),
-    ),
-  );
+  let flowNodes = $state.raw<Node[]>(untrack(() => initial.nodes.map((n) => toFlowNode(n))));
+  let flowEdges = $state.raw<Edge[]>(untrack(() => initial.edges.map(toFlowEdge)));
   let height = $state(untrack(() => initial.height));
 
   // ---- write-back ----
   function snapshot(): DiagramData {
-    const nodes: DiagramNode[] = flowNodes.map((n) => {
+    const nodes: DNode[] = flowNodes.map((n) => {
       const kind = KIND_OF[n.type ?? ""] ?? "card";
       const d = n.data as Record<string, unknown>;
-      const out: DiagramNode = { id: Number(n.id), kind, x: n.position.x, y: n.position.y };
-      if (n.width != null) out.w = n.width;
-      if (n.height != null) out.h = n.height;
+      const out: DNode = { id: Number(n.id), kind, x: n.position.x, y: n.position.y };
       if (kind === "card") {
+        if (n.width != null) out.w = n.width;
         out.title = String(d.title ?? "");
-        out.desc = String(d.description ?? "");
+        out.desc = String(d.desc ?? "");
         out.color = (d.color as string | null) ?? null;
       } else {
-        out.text = String(d.content ?? "");
+        out.text = String(d.text ?? "");
       }
       return out;
     });
@@ -142,7 +126,6 @@
     }));
     return { height, nodes, edges };
   }
-  // Coalesce bursts (a multi-node delete fires once per element).
   let saveQueued = false;
   function save() {
     if (saveQueued) return;
@@ -153,12 +136,16 @@
     });
   }
 
-  // ---- canvas events ----
+  // ---- connections ----
+  function isCard(id: string) {
+    return flowNodes.find((n) => n.id === id)?.type === "dgCard";
+  }
+  function canConnect(a: string, b: string) {
+    return a !== b && isCard(a) && isCard(b) && !flowEdges.some((e) => e.source === a && e.target === b);
+  }
+  // Drag from a dot (xyflow adds the edge we return).
   function onBeforeConnect(c: Connection): Edge | null {
-    if (c.source === c.target) return null;
-    const kinds = new Map(flowNodes.map((n) => [n.id, n.type]));
-    if (kinds.get(c.source) !== "bpCard" || kinds.get(c.target) !== "bpCard") return null;
-    if (flowEdges.some((e) => e.source === c.source && e.target === c.target)) return null;
+    if (!canConnect(c.source, c.target)) return null;
     return {
       id: `e${c.source}-${c.target}`,
       source: c.source,
@@ -169,56 +156,133 @@
       style: EDGE_STYLE,
     };
   }
-
-  // ---- edge labels (click an edge) ----
-  let edgeEdit = $state<{ id: string; x: number; y: number; draft: string } | null>(null);
-  let edgeInput = $state<HTMLInputElement>();
-  function onEdgeClick({ edge, event }: { edge: Edge; event: MouseEvent | TouchEvent }) {
-    const ev = event as MouseEvent;
-    const r = root!.getBoundingClientRect();
-    edgeEdit = {
-      id: edge.id,
-      x: ev.clientX - r.left,
-      y: ev.clientY - r.top,
-      draft: typeof edge.label === "string" ? edge.label : "",
-    };
-    queueMicrotask(() => {
-      edgeInput?.focus();
-      edgeInput?.select();
-    });
-  }
-  function commitEdge() {
-    const ed = edgeEdit;
-    if (!ed) return;
-    edgeEdit = null;
-    const label = ed.draft.trim() || undefined;
-    flowEdges = flowEdges.map((e) => (e.id === ed.id ? { ...e, label } : e));
-    save();
-  }
-  function deleteEdge() {
-    const ed = edgeEdit;
-    if (!ed) return;
-    edgeEdit = null;
-    flowEdges = flowEdges.filter((e) => e.id !== ed.id);
-    save();
+  // The side of `id` that faces `other` — for click-to-connect targets.
+  function facingSide(id: string, other: string): Side {
+    const a = flow.getInternalNode(id);
+    const b = flow.getInternalNode(other);
+    if (!a || !b) return "l";
+    const ca = { x: a.internals.positionAbsolute.x + (a.measured.width ?? 0) / 2, y: a.internals.positionAbsolute.y + (a.measured.height ?? 0) / 2 };
+    const cb = { x: b.internals.positionAbsolute.x + (b.measured.width ?? 0) / 2, y: b.internals.positionAbsolute.y + (b.measured.height ?? 0) / 2 };
+    const dx = cb.x - ca.x;
+    const dy = cb.y - ca.y;
+    if (Math.abs(dx) >= Math.abs(dy)) return dx >= 0 ? "r" : "l";
+    return dy >= 0 ? "b" : "t";
   }
 
-  // ---- adding nodes (at the centre of what's on screen) ----
+  // Click-to-connect: click a dot (no drag) to arm it, then click a card.
+  let pending = $state<{ source: string; handle: Side; el: HTMLElement; x: number; y: number } | null>(null);
+  let cursor = $state({ x: 0, y: 0 });
+  let down: { node: string; handle: Side; el: HTMLElement; x: number; y: number } | null = null;
   let canvasEl = $state<HTMLDivElement>();
+
+  function local(e: { clientX: number; clientY: number }) {
+    const r = canvasEl!.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  }
+  function disarm() {
+    pending?.el.classList.remove("dg-dot-armed");
+    pending = null;
+  }
+  function onCanvasDown(e: PointerEvent) {
+    const t = e.target as HTMLElement;
+    if (pending) {
+      const nodeEl = t.closest<HTMLElement>(".svelte-flow__node");
+      const target = nodeEl?.dataset.id;
+      // Leave the toolbar / controls alone.
+      if (!nodeEl && t.closest(".dg-selbar, .svelte-flow__controls")) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (target && target !== pending.source && isCard(target)) {
+        const handleEl = t.closest<HTMLElement>(".svelte-flow__handle");
+        const th = (handleEl?.dataset.handleid as Side | undefined) ?? facingSide(target, pending.source);
+        connect(pending.source, pending.handle, target, th);
+      }
+      disarm();
+      return;
+    }
+    const h = t.closest<HTMLElement>(".svelte-flow__handle");
+    if (h && h.dataset.nodeid && h.dataset.handleid) {
+      down = { node: h.dataset.nodeid, handle: h.dataset.handleid as Side, el: h, x: e.clientX, y: e.clientY };
+    }
+  }
+  function onCanvasUp(e: PointerEvent) {
+    const d = down;
+    down = null;
+    if (!d || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 5) return;
+    const r = d.el.getBoundingClientRect();
+    const p = local({ clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 });
+    d.el.classList.add("dg-dot-armed");
+    pending = { source: d.node, handle: d.handle, el: d.el, x: p.x, y: p.y };
+    cursor = local(e);
+  }
+  function onCanvasMove(e: PointerEvent) {
+    if (pending) cursor = local(e);
+  }
+  function connect(source: string, fh: Side, target: string, th: Side) {
+    if (!canConnect(source, target)) return;
+    flowEdges = [...flowEdges, toFlowEdge({ from: Number(source), to: Number(target), fh, th })];
+    save();
+  }
+
+  // ---- selection toolbar: colour, label, delete (with a confirm) ----
+  let selNodes = $state<string[]>([]);
+  let selEdges = $state<string[]>([]);
+  let confirmDel = $state(false);
+  function onSelection({ nodes, edges }: { nodes: Node[]; edges: Edge[] }) {
+    selNodes = nodes.map((n) => n.id);
+    selEdges = edges.map((e) => e.id);
+    confirmDel = false;
+  }
+  let selCount = $derived(selNodes.length + selEdges.length);
+  let selCards = $derived(flowNodes.filter((n) => selNodes.includes(n.id) && n.type === "dgCard"));
+  let allCards = $derived(selNodes.length > 0 && selCards.length === selNodes.length);
+  let oneEdge = $derived(selNodes.length === 0 && selEdges.length === 1 ? flowEdges.find((e) => e.id === selEdges[0]) : undefined);
+  let selColor = $derived(selCards.length ? ((selCards[0].data as { color: string | null }).color ?? null) : null);
+
+  function setColor(color: string | null) {
+    const ids = new Set(selCards.map((n) => n.id));
+    flowNodes = flowNodes.map((n) => (ids.has(n.id) ? { ...n, data: { ...n.data, color } } : n));
+    save();
+  }
+  let labelDraft = $state("");
+  $effect(() => {
+    labelDraft = typeof oneEdge?.label === "string" ? oneEdge.label : "";
+  });
+  function commitLabel() {
+    const e = oneEdge;
+    if (!e) return;
+    const label = labelDraft.trim() || undefined;
+    if ((e.label ?? undefined) === label) return;
+    flowEdges = flowEdges.map((x) => (x.id === e.id ? { ...x, label } : x));
+    save();
+  }
+  function deleteSelection() {
+    const nodes = new Set(selNodes);
+    const edges = new Set(selEdges);
+    flowNodes = flowNodes.filter((n) => !nodes.has(n.id));
+    flowEdges = flowEdges.filter((e) => !edges.has(e.id) && !nodes.has(e.source) && !nodes.has(e.target));
+    selNodes = [];
+    selEdges = [];
+    confirmDel = false;
+    save();
+  }
+
+  // ---- adding (at the centre of the view; the new node opens for typing) ----
   function add(kind: DiagramKind) {
+    disarm();
     const r = canvasEl!.getBoundingClientRect();
     const c = flow.screenToFlowPosition({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
     const id = flowNodes.reduce((m, n) => Math.max(m, Number(n.id) || 0), 0) + 1;
-    const size = kind === "frame" ? [420, 300] : kind === "text" ? [220, 90] : [240, 80];
-    const jitter = (flowNodes.length % 5) * 16;
-    const node: DiagramNode = {
+    const jitter = (flowNodes.length % 5) * 18;
+    const w = kind === "card" ? CARD_W : kind === "header" ? 200 : 160;
+    const node: DNode = {
       id,
       kind,
-      x: Math.round(c.x - size[0] / 2 + jitter),
-      y: Math.round(c.y - size[1] / 2 + jitter),
-      ...(kind === "card" ? { title: "New card", desc: "", color: null } : { text: kind === "frame" ? "Group" : "" }),
+      x: Math.round(c.x - w / 2 + jitter),
+      y: Math.round(c.y - 20 + jitter),
+      ...(kind === "card" ? { title: "New card", desc: "", color: null } : { text: kind === "header" ? "Header" : "" }),
     };
-    flowNodes = [...flowNodes, toFlowNode(node)];
+    flowNodes = [...flowNodes.map((n) => (n.selected ? { ...n, selected: false } : n)), toFlowNode(node, true)];
     save();
   }
 
@@ -239,12 +303,7 @@
     if (changed) save();
   }
 
-  // ---- leaving: Done, Esc, or a click outside ----
-  let root = $state<HTMLDivElement>();
-
-  // While expanded, lift the scrim + editor to <body>: inside the note's scroll
-  // column they sat under the app toolbar (its stacking context wins). The
-  // nodes move back to their placeholder when the editor returns to the note.
+  // ---- full screen: lifted to <body> so the app toolbar can't cover it ----
   function lift(node: HTMLElement, active: boolean) {
     const home = document.createComment("diagram");
     node.before(home);
@@ -261,17 +320,29 @@
       },
     };
   }
+
+  // ---- keys + leaving ----
+  let root = $state<HTMLDivElement>();
   function onWindowKey(e: KeyboardEvent) {
-    if (e.key !== "Escape") return;
     const t = e.target as HTMLElement | null;
-    if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
-    e.preventDefault();
-    e.stopPropagation();
-    if (expanded) expanded = false;
-    else onDone();
+    const typing = !!t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable);
+    if (e.key === "Escape" && !typing) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (pending) disarm();
+      else if (confirmDel) confirmDel = false;
+      else if (expanded) expanded = false;
+      else onDone();
+    } else if ((e.key === "Backspace" || e.key === "Delete") && !typing && selCount > 0) {
+      // Delete asks first, from the keyboard too.
+      e.preventDefault();
+      e.stopPropagation();
+      if (confirmDel) deleteSelection();
+      else confirmDel = true;
+    }
   }
   function onWindowDown(e: PointerEvent) {
-    if (expanded) return; // full screen: only Done / Esc leave
+    if (expanded) return; // full screen: Done / Esc / the backdrop leave
     const t = e.target as globalThis.Node | null;
     if (t && root?.contains(t)) return;
     onDone();
@@ -283,19 +354,17 @@
 <svelte:window onkeydowncapture={onWindowKey} onpointerdowncapture={onWindowDown} />
 
 <div class="dg-layer" class:dg-layer-full={expanded} use:lift={expanded}>
-{#if expanded}
-  <!-- svelte-ignore a11y_click_events_have_key_events -->
-  <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <div class="dg-scrim" onclick={() => (expanded = false)}></div>
-{/if}
-<div bind:this={root} class="dg-root" class:dg-full={expanded} style:--dg-h="{height}px">
-  <div class="dg-bar">
-    <span class="dg-title">{title || "Diagram"}</span>
-    <span class="dg-hint">Drag from a card's edge to connect · click a line to label it</span>
-    <div class="dg-tools">
+  {#if expanded}
+    <!-- svelte-ignore a11y_click_events_have_key_events -->
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <div class="dg-scrim" onclick={() => (expanded = false)}></div>
+  {/if}
+  <div bind:this={root} class="dg-root" class:dg-full={expanded} style:--dg-h="{height}px">
+    <div class="dg-bar">
+      <span class="dg-title">{title || "Diagram"}</span>
       <button type="button" onclick={() => add("card")} title="Add a card">＋ Card</button>
       <button type="button" onclick={() => add("text")} title="Add a text note">＋ Text</button>
-      <button type="button" onclick={() => add("frame")} title="Add a frame to group cards">＋ Frame</button>
+      <button type="button" onclick={() => add("header")} title="Add a header">＋ Header</button>
       <span class="dg-sep"></span>
       <button
         type="button"
@@ -312,65 +381,107 @@
       </button>
       <button type="button" class="dg-done btn-accent" onclick={onDone}>Done</button>
     </div>
-  </div>
 
-  <div class="dg-canvas" bind:this={canvasEl}>
-    <SvelteFlow
-      bind:nodes={flowNodes}
-      bind:edges={flowEdges}
-      {nodeTypes}
-      fitView
-      fitViewOptions={{ maxZoom: 1, padding: 0.2 }}
-      minZoom={0.2}
-      maxZoom={1.6}
-      {colorMode}
-      connectionMode={ConnectionMode.Loose}
-      selectionMode={SelectionMode.Partial}
-      zoomOnScroll={expanded}
-      panOnScroll={false}
-      preventScrolling={expanded}
-      zoomActivationKey="Meta"
-      onbeforeconnect={onBeforeConnect}
-      onconnect={save}
-      onnodedragstop={save}
-      ondelete={save}
-      onedgeclick={onEdgeClick}
-      deleteKey={["Backspace", "Delete"]}
-      proOptions={{ hideAttribution: true }}
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <div
+      class="dg-canvas"
+      class:dg-connecting={!!pending}
+      bind:this={canvasEl}
+      onpointerdowncapture={onCanvasDown}
+      onpointerupcapture={onCanvasUp}
+      onpointermove={onCanvasMove}
     >
-      <Background />
-      <Controls showLock={false} />
-    </SvelteFlow>
-    {#if flowNodes.length === 0}
-      <div class="dg-empty">Add a <strong>Card</strong> to start. Plain scroll moves the note; ⌘ + scroll or pinch zooms.</div>
+      <SvelteFlow
+        bind:nodes={flowNodes}
+        bind:edges={flowEdges}
+        {nodeTypes}
+        fitView
+        fitViewOptions={{ maxZoom: 1, padding: 0.2 }}
+        minZoom={0.2}
+        maxZoom={1.6}
+        {colorMode}
+        connectionMode={ConnectionMode.Loose}
+        selectionMode={SelectionMode.Partial}
+        clickConnect={false}
+        zoomOnScroll={expanded}
+        zoomOnDoubleClick={false}
+        panOnScroll={false}
+        preventScrolling={expanded}
+        zoomActivationKey="Meta"
+        onbeforeconnect={onBeforeConnect}
+        onconnect={save}
+        onnodedragstop={save}
+        onselectionchange={onSelection}
+        deleteKey={null}
+        proOptions={{ hideAttribution: true }}
+      >
+        <Background />
+        <Controls showLock={false} />
+      </SvelteFlow>
+
+      {#if pending}
+        <svg class="dg-wire" aria-hidden="true">
+          <line x1={pending.x} y1={pending.y} x2={cursor.x} y2={cursor.y} />
+        </svg>
+        <div class="dg-tip">Click a card to connect · <kbd>Esc</kbd> to cancel</div>
+      {:else if selCount > 0}
+        <div class="dg-selbar">
+          {#if confirmDel}
+            <span class="dg-ask">Delete {selCount === 1 ? "this" : `these ${selCount}`}?</span>
+            <button type="button" class="dg-danger" onclick={deleteSelection}>Delete</button>
+            <button type="button" onclick={() => (confirmDel = false)}>Keep</button>
+          {:else}
+            {#if allCards}
+              <div class="dg-colors">
+                {#each CARD_COLORS as c (c.name)}
+                  <button
+                    type="button"
+                    class="dg-swatch"
+                    class:on={selColor === c.name}
+                    style:background={cardAccent(c.name)}
+                    title={c.name}
+                    aria-label="Colour {c.name}"
+                    onclick={() => setColor(c.name)}
+                  ></button>
+                {/each}
+                <button type="button" class="dg-swatch dg-none" class:on={!selColor} title="No colour" aria-label="No colour" onclick={() => setColor(null)}></button>
+              </div>
+              <span class="dg-sep"></span>
+            {:else if oneEdge}
+              <input
+                class="dg-label"
+                bind:value={labelDraft}
+                placeholder="Label this connection…"
+                onblur={commitLabel}
+                onkeydown={(e) => {
+                  e.stopPropagation();
+                  if (e.key === "Enter") { e.preventDefault(); commitLabel(); (e.target as HTMLInputElement).blur(); }
+                }}
+              />
+              <span class="dg-sep"></span>
+            {/if}
+            <button type="button" class="dg-del" onclick={() => (confirmDel = true)} title="Delete (asks first)">
+              <svg viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zm-1 6a1 1 0 012 0v6a1 1 0 11-2 0V8zm4 0a1 1 0 112 0v6a1 1 0 11-2 0V8z" clip-rule="evenodd" /></svg>
+              Delete
+            </button>
+          {/if}
+        </div>
+      {/if}
+
+      {#if flowNodes.length === 0}
+        <div class="dg-empty">Add a <strong>Card</strong> to start.</div>
+      {:else if !pending}
+        <div class="dg-help">Click a dot, then a card, to connect · double-click to edit · ⌘ + scroll to zoom</div>
+      {/if}
+    </div>
+
+    {#if !expanded}
+      <!-- svelte-ignore a11y_no_static_element_interactions -->
+      <div class="dg-grip" title="Drag to change the height" onpointerdown={gripDown} onpointermove={gripMove} onpointerup={gripUp}></div>
     {/if}
   </div>
-
-  {#if !expanded}
-    <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <div class="dg-grip" title="Drag to change the height" onpointerdown={gripDown} onpointermove={gripMove} onpointerup={gripUp}></div>
-  {/if}
-
-  {#if edgeEdit}
-    <div class="dg-edge" style:left="{edgeEdit.x - 92}px" style:top="{edgeEdit.y - 16}px">
-      <input
-        bind:this={edgeInput}
-        bind:value={edgeEdit.draft}
-        placeholder="Label…"
-        onblur={commitEdge}
-        onkeydown={(e) => {
-          if (e.key === "Enter") { e.preventDefault(); commitEdge(); }
-          else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); edgeEdit = null; }
-        }}
-      />
-      <button type="button" title="Delete this connection" aria-label="Delete this connection" onmousedown={(e) => e.preventDefault()} onclick={deleteEdge}>
-        <svg viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zm-1 6a1 1 0 012 0v6a1 1 0 11-2 0V8zm4 0a1 1 0 112 0v6a1 1 0 11-2 0V8z" clip-rule="evenodd" /></svg>
-      </button>
-    </div>
-  {/if}
 </div>
 
-</div>
 <style>
   .dg-root {
     position: relative; display: flex; flex-direction: column; box-sizing: border-box;
@@ -380,58 +491,79 @@
     background: #fff; color: #18181b; font-size: 13px;
   }
   :global(html.dark) .dg-root { background: #141416; color: #f4f4f5; }
-  /* Expanded: a centred window, sized for small diagrams (big ones belong in
+  /* Expanded: a centred window sized for small diagrams (big ones belong in
      Blueprints), above everything including the app toolbar. */
   .dg-layer-full { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; }
   .dg-scrim { position: absolute; inset: 0; background: rgb(0 0 0 / 0.45); }
-  .dg-full {
-    width: min(1100px, calc(100vw - 48px));
-    height: min(720px, calc(100vh - 48px));
-  }
+  .dg-full { width: min(1100px, calc(100vw - 48px)); height: min(720px, calc(100vh - 48px)); }
+
   .dg-bar {
-    display: flex; align-items: center; gap: 10px; height: 40px; box-sizing: border-box; flex-shrink: 0; padding: 0 8px 0 12px;
-    border-bottom: 1px solid #ececee;
+    display: flex; align-items: center; gap: 4px; height: 40px; box-sizing: border-box; flex-shrink: 0;
+    padding: 0 6px 0 12px; border-bottom: 1px solid #ececee;
   }
   :global(html.dark) .dg-bar { border-color: #26262a; }
-  .dg-title { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .dg-hint { color: #a1a1aa; font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-  .dg-tools { margin-left: auto; display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
-  .dg-tools button {
-    height: 28px; padding: 0 9px; border-radius: 7px; font-size: 12px; font-weight: 600; cursor: pointer;
+  /* The title takes the free space, so every button sits flush right. */
+  .dg-title { flex: 1; min-width: 0; margin-right: 6px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dg-bar button, .dg-selbar button {
+    height: 28px; padding: 0 9px; border-radius: 7px; font-size: 12px; font-weight: 600; cursor: pointer; flex-shrink: 0;
     color: #3f3f46; background: transparent; border: 1px solid #e4e4e7;
   }
-  .dg-tools button:hover { color: var(--accent, #2563eb); border-color: color-mix(in srgb, var(--accent, #2563eb) 45%, transparent); }
-  :global(html.dark) .dg-tools button { color: #d4d4d8; border-color: #3a3a40; }
-  .dg-tools .dg-icon { display: grid; place-items: center; width: 28px; padding: 0; }
-  .dg-tools .dg-icon svg { width: 14px; height: 14px; }
-  .dg-tools .dg-done { border: none; color: #fff; padding: 0 12px; }
-  .dg-tools .dg-done:hover { color: #fff; }
-  .dg-sep { width: 1px; height: 18px; margin: 0 4px; background: #e4e4e7; }
+  .dg-bar button:hover, .dg-selbar button:hover { color: var(--accent, #2563eb); border-color: color-mix(in srgb, var(--accent, #2563eb) 45%, transparent); }
+  :global(html.dark) .dg-bar button, :global(html.dark) .dg-selbar button { color: #d4d4d8; border-color: #3a3a40; }
+  .dg-bar .dg-icon { display: grid; place-items: center; width: 28px; padding: 0; }
+  .dg-bar .dg-icon svg { width: 14px; height: 14px; }
+  .dg-bar .dg-done, .dg-bar .dg-done:hover { border: none; color: #fff; padding: 0 12px; }
+  .dg-sep { width: 1px; height: 18px; margin: 0 4px; background: #e4e4e7; flex-shrink: 0; }
   :global(html.dark) .dg-sep { background: #3a3a40; }
+
   .dg-canvas { position: relative; flex: 1; min-height: 0; }
-  .dg-empty {
-    position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); max-width: 320px; text-align: center;
-    color: #a1a1aa; font-size: 12.5px; pointer-events: none;
+  .dg-connecting :global(.svelte-flow__pane) { cursor: crosshair; }
+  .dg-connecting :global(.svelte-flow__node-dgCard) { cursor: copy; }
+  .dg-connecting :global(.svelte-flow__node-dgCard:hover) { outline: 2px dashed var(--accent, #2563eb); outline-offset: 4px; border-radius: 12px; }
+  .dg-wire { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 6; }
+  .dg-wire line { stroke: var(--accent, #2563eb); stroke-width: 2; stroke-dasharray: 6 4; }
+
+  .dg-selbar, .dg-tip {
+    position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 8;
+    display: flex; align-items: center; gap: 4px; padding: 5px; border-radius: 10px; white-space: nowrap;
+    background: #fff; border: 1px solid #e4e4e7; box-shadow: 0 8px 24px rgb(0 0 0 / 0.14);
   }
+  :global(html.dark) .dg-selbar, :global(html.dark) .dg-tip { background: #1c1c1f; border-color: #34343a; }
+  .dg-tip { padding: 6px 12px; font-size: 12px; color: #52525b; pointer-events: none; }
+  :global(html.dark) .dg-tip { color: #d4d4d8; }
+  .dg-tip kbd { font: inherit; font-weight: 600; }
+  .dg-colors { display: flex; align-items: center; gap: 5px; padding: 0 4px; }
+  .dg-selbar .dg-swatch {
+    width: 18px; height: 18px; padding: 0; border-radius: 99px; border: 2px solid transparent;
+    box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.12);
+  }
+  .dg-selbar .dg-swatch.on { border-color: #fff; box-shadow: 0 0 0 2px var(--accent, #2563eb); }
+  .dg-selbar .dg-none { background: linear-gradient(135deg, #fff 45%, #ef4444 45%, #ef4444 55%, #fff 55%); }
+  .dg-label {
+    width: 200px; height: 28px; padding: 0 8px; border-radius: 7px; font-size: 12px; outline: none;
+    background: #fafafa; color: inherit; border: 1px solid #e4e4e7;
+  }
+  .dg-label:focus { border-color: color-mix(in srgb, var(--accent, #2563eb) 55%, transparent); }
+  :global(html.dark) .dg-label { background: #141416; border-color: #3a3a40; }
+  .dg-selbar .dg-del { display: inline-flex; align-items: center; gap: 5px; color: #dc2626; }
+  .dg-selbar .dg-del svg { width: 13px; height: 13px; }
+  .dg-selbar .dg-del:hover { color: #dc2626; border-color: #fca5a5; background: #fef2f2; }
+  :global(html.dark) .dg-selbar .dg-del { color: #f87171; }
+  :global(html.dark) .dg-selbar .dg-del:hover { background: rgb(127 29 29 / 0.3); border-color: #7f1d1d; }
+  .dg-ask { padding: 0 6px; font-size: 12px; font-weight: 600; }
+  .dg-selbar .dg-danger, .dg-selbar .dg-danger:hover { color: #fff; background: #dc2626; border-color: #dc2626; }
+
+  .dg-empty, .dg-help { position: absolute; pointer-events: none; color: #a1a1aa; }
+  .dg-empty { left: 50%; top: 50%; transform: translate(-50%, -50%); font-size: 12.5px; }
+  .dg-help { left: 12px; bottom: 10px; font-size: 11px; z-index: 4; }
   .dg-grip {
     position: absolute; left: 50%; bottom: 3px; width: 44px; height: 6px; margin-left: -22px; border-radius: 99px;
     background: #d4d4d8; cursor: ns-resize; z-index: 5;
   }
   .dg-grip:hover { background: var(--accent, #2563eb); }
-  .dg-edge { position: absolute; z-index: 10; display: flex; gap: 4px; }
-  .dg-edge input {
-    width: 160px; height: 28px; padding: 0 8px; border-radius: 7px; font-size: 12px; outline: none;
-    background: #fff; color: inherit; border: 1px solid color-mix(in srgb, var(--accent, #2563eb) 55%, transparent);
-    box-shadow: 0 6px 18px rgb(0 0 0 / 0.15);
-  }
-  :global(html.dark) .dg-edge input { background: #1c1c1f; }
-  .dg-edge button {
-    display: grid; place-items: center; width: 28px; height: 28px; border-radius: 7px; cursor: pointer;
-    color: #ef4444; background: #fff; border: 1px solid #fecaca;
-  }
-  :global(html.dark) .dg-edge button { background: #1c1c1f; border-color: #7f1d1d; }
-  .dg-edge button svg { width: 14px; height: 14px; }
   .dg-root :global(.svelte-flow__edge-label) {
     width: max-content; max-width: 240px; white-space: nowrap; padding: 2px 7px; border-radius: 6px; font-size: 11px;
   }
+  .dg-root :global(.svelte-flow__controls) { z-index: 7; }
+  .dg-root :global(.svelte-flow__edge.selected .svelte-flow__edge-path) { stroke: var(--accent, #2563eb); stroke-width: 2.2; }
 </style>

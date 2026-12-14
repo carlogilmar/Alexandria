@@ -79,9 +79,9 @@ src/
                                      #   bauhaus · ripple (`stage` = Focus variant)
       TaskQuickAdd.svelte            # task add field: inline #tag / @project + hints
                                      #   (`compact` = the sidebar's add-to-today field)
-      DiagramBlock / DiagramCanvas.svelte  # the ```diagram note-block editor (xyflow,
-                                     #   own state; reuses Blueprint node components
-                                     #   via data callbacks — NOT BlueprintEditor)
+      DiagramBlock / DiagramCanvas / DiagramNode.svelte  # the ```diagram note-block
+                                     #   editor (xyflow, own state + own node; shares
+                                     #   nothing with Blueprints)
       ImageViewer.svelte             # full-size zoom/pan viewer for markdown images
       TagAdder.svelte                # "＋ tag" picker on task rows (Sprint 84)
       ProjectsView / ProjectView.svelte  # Projects index + a project page (Sprint 83)
@@ -496,15 +496,16 @@ Reading view = `renderDiagram` (HTML cards/text/frames at saved positions on a d
 (measures, draws bezier edges + labels, fits the scene; one ResizeObserver). Edit / expand mounts `DiagramBlock`
 OVER the block in MarkdownEditor (outside `{@html}`); every gesture rewrites the fence lines
 (`replaceLinesInSource`) and saves, the preview isn't rebuilt until Done (`dgSource`, value→draft sync paused).
-`DiagramCanvas` is a SEPARATE small copy of the canvas (cards, text, frames, labelled edges, height grip,
-⌘/pinch zoom, Done/Esc/click-outside) — BlueprintEditor untouched; `BlueprintCardNode` gained optional
-`onUpdate`/`onResize`/`onColor` data callbacks (absent → Blueprint store). Full screen = a centred ≤1100×720
+`DiagramCanvas` is a SEPARATE small canvas with its own `DiagramNode` (cards, text, headers; no frames;
+labelled edges, height grip, ⌘/pinch zoom, Done/Esc/click-outside) — Blueprints untouched. Connect = click a
+dot, then a card (xyflow `clickConnect` OFF: it armed invisibly and broke later drags); colour / edge label /
+Delete live in a selection toolbar, delete asks first (keyboard too). Full screen = a centred ≤1100×720
 window lifted to <body> (under the toolbar otherwise). The old ```blueprint arrow-DSL block was REMOVED
 (renderer + CSS). Slash "Diagram (editable)" id `nodediagram` (mermaid relabelled "Mermaid diagram"; duplicate
 slash ids break the menu's keyed each). (2) SIDEBAR QUICK ADD: `TaskQuickAdd compact` under Today/Week →
 `app.quickAddToday` (creates today's list on first add, syncs list/Home/Focus/planner). (3) IMAGE VIEWER: a
 corner expand button on every markdown image (`.md-imgbox`, `installImageZoom` → `md-image-zoom` event) opens
-`ImageViewer` (fit, wheel/pinch zoom at cursor, drag pan, dbl-click fit/100 %, keys − + 0 1, Esc). svelte-check +
+`ImageViewer` (fit, click = zoom in at the spot / back to fit, never closes; wheel/pinch zoom, drag pan, keys − + 0 1, Esc / Close). svelte-check +
 build pass. See documentation/SPRINT85.md.
 — earlier: Sprint 84 (THEMES, DARK MODE, ONE HUB, FASTER TASK FILING — no migration. (1) WORK REFS:
 `$lib/mdrefs.ts` turns GitHub PR/issue/commit, Jira and Confluence URLs into chips (in a sentence) or cards (alone

@@ -12,7 +12,7 @@ arrows. The ```` ```blueprint ```` text block (an arrow DSL, auto-laid-out,
 read-only) covered that badly: you couldn't move a box or draw a connection.
 
 So notes get the Blueprint canvas in small: a ```` ```diagram ```` block you
-edit in place with the same cards, frames and connections. The idea came from
+edit in place with the same kind of cards and connections. The idea came from
 Glooming, where a markdown block holds the diagram as JSON.
 
 ## Decisions
@@ -23,11 +23,11 @@ Glooming, where a markdown block holds the diagram as JSON.
   note and blur "big project" vs "note diagram").
 - **One node / edge per line** (`serializeDiagram`), numeric local ids, fixed key
   order, so the note's text stays readable and diffs stay small.
-- **Don't touch BlueprintEditor** (the flagship). `DiagramCanvas.svelte` is a
-  small, separate copy that keeps its own state. It reuses only the node
-  components through their data callbacks: `BlueprintCardNode` gained optional
-  `onUpdate` / `onResize` / `onColor` (absent → the Blueprint store, as before);
-  `BlueprintFrameNode` and `MapTextNode` were already callback-driven.
+- **Don't touch Blueprints** (the flagship). `DiagramCanvas.svelte` is a small,
+  separate canvas with its own node component (`DiagramNode.svelte`). The first
+  version reused `BlueprintCardNode` / `BlueprintFrameNode` / `MapTextNode`
+  through data callbacks; the second round dropped that (see "Second round")
+  and `BlueprintCardNode` was restored to its pre-diagram state.
 - **The ```` ```blueprint ```` text block was removed** (the author had nothing
   important in it). Its renderer and CSS are gone; an old block now renders as
   a plain code block. `{{blueprint N}}` preview cards are unaffected.
@@ -40,8 +40,8 @@ Glooming, where a markdown block holds the diagram as JSON.
 {"height": 360,
 "nodes": [
   {"id":1,"kind":"card","x":0,"y":0,"w":240,"title":"Client","color":"blue"},
-  {"id":2,"kind":"frame","x":-40,"y":-60,"w":420,"h":300,"text":"Backend"},
-  {"id":3,"kind":"text","x":0,"y":200,"w":220,"h":90,"text":"A note"}
+  {"id":2,"kind":"header","x":0,"y":-80,"text":"Request flow"},
+  {"id":3,"kind":"text","x":0,"y":200,"text":"A note"}
 ],
 "edges": [
   {"from":1,"to":4,"fh":"r","th":"l","label":"HTTP"}
@@ -53,7 +53,7 @@ error in place of the diagram; the block's text can still be fixed with the
 per-block pencil.
 
 **Reading view.** `renderDiagram` (from the fence rule, synchronous) places the
-cards, text and frames as HTML at their saved positions, in a dot-grid body of
+cards, text and headers as HTML at their saved positions, in a dot-grid body of
 the saved height. `hydrateDiagramBlocks` (MarkdownEditor's hydrate effect +
 MutationObserver, one shared ResizeObserver) measures them, draws the edges as
 bezier curves with labels, and scales the scene to fit (never above 100 %).
@@ -61,9 +61,17 @@ bezier curves with labels, and scales the scene to fit (never above 100 %).
 **Editing.** Edit (or the expand icon, for full screen) mounts `DiagramBlock`
 over the block, outside `{@html}` so a re-render can't wipe it. The editor:
 
-- **＋ Card / ＋ Text / ＋ Frame** add at the centre of the view;
-- drag from a card's edge to connect (cards only, no duplicates);
-- click a line to label or delete it; Backspace / Delete removes a selection;
+- **＋ Card / ＋ Text / ＋ Header** (flush right in the bar) add at the centre of
+  the view, already open for typing;
+- **click a card's dot, then click another card** to connect (a dashed line
+  follows the cursor; Esc cancels). Dragging from a dot still works. Cards
+  only, no duplicates;
+- double-click a card's name, description, text or header to edit it. A card
+  shows only its name until it has a description ("＋ description" appears
+  while it's selected);
+- selecting shows a **toolbar** at the top of the canvas: colours (cards), a
+  label field (one connection) and **Delete**, which asks first ("Delete
+  this? Delete / Keep"). Backspace / Delete asks too;
 - a grip at the bottom changes the height (200–1200 px);
 - plain scroll moves the note; ⌘ + scroll or a pinch zooms (in full screen,
   plain scroll zooms too);
@@ -85,6 +93,23 @@ source, the value→draft sync is paused); it re-renders once on Done.
 Edit buttons show only where the note can be edited (`[data-md-sections=
 "persist"]`). Read-only surfaces (split view, blueprint cards) show the static
 diagram.
+
+**Second round** (after the author's first live use):
+
+- **Connecting only worked once.** xyflow's `clickConnect` (on by default) is
+  armed by a plain click on a handle, invisibly, and the next drag then
+  misbehaves. It's turned off (`clickConnect={false}`) and replaced by our own
+  click-to-connect: a capture-phase pointer handler on the canvas arms the dot
+  on a click without movement and connects on the next click on a card
+  (target side = the side facing the source, or the clicked dot).
+- **Colour and the delete × couldn't be clicked.** Blueprint's card puts them
+  outside the node (a strip 34 px above it, a hover-only ×), clipped and hard
+  to reach in a small canvas. They moved into the selection toolbar, and delete
+  got a confirmation.
+- **Frames removed**, **headers added** (`kind: "header"`, big bold one-line
+  text). An old `frame` node is skipped when read.
+- Cards are 200 px wide by default and show only the name until a description
+  is added.
 
 Slash command "Diagram (editable)" (id `nodediagram`) inserts an empty block;
 FormattingHelp documents it. The mermaid command is now labelled "Mermaid
@@ -117,10 +142,12 @@ click (`installImageZoom`, so it never trips click-to-edit) dispatches a
 `+page.svelte`) shows it:
 
 - opens fitted (never above 100 %);
+- a CLICK zooms: in at the clicked spot (2.5×, at least 100 %) when fitted, back
+  to fit otherwise; the cursor shows zoom-in / zoom-out. A click never closes
+  (the first version closed on a backdrop click, which kept exiting by accident);
 - wheel / pinch zooms at the cursor (10–800 %), drag pans;
-- double-click toggles Fit / 100 %; −, +, Fit and 100 % buttons (keys `-` `+`
-  `0` `1`);
-- Esc, ✕ or a click on the backdrop closes; the image's alt text shows as a
+- −, +, Fit and 100 % buttons (keys `-` `+` `0` `1`) and a one-line hint;
+- leave with Esc or the labelled "Close · Esc" button; the alt text shows as a
   caption.
 
 ## Checks

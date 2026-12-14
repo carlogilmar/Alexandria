@@ -3160,7 +3160,7 @@ html.dark .md-dg-edges path { stroke: #6b6b73; }
 }
 html.dark .md-dg-elabel span { background: #1c1c1f; color: #e4e4e7; border-color: #34343a; }
 .md-dg-card {
-  position: absolute; box-sizing: border-box; padding: 12px 14px 12px 18px; border-radius: 10px;
+  position: absolute; box-sizing: border-box; padding: 10px 14px 10px 18px; border-radius: 10px;
   background: #fff; border: 1px solid #e4e4e7; box-shadow: 0 2px 6px rgb(0 0 0 / 0.06);
   --dg-accent: hsl(220 10% 62%);
 }
@@ -3174,11 +3174,11 @@ html.dark .md-dg-card.md-dg-tinted { background: hsl(var(--dg-h) 26% 15%); }
 html.dark .md-dg-ctitle { color: #f4f4f5; }
 .md-dg-desc { margin-top: 4px; font-size: 12px; line-height: 1.45; text-align: center; color: #52525b; }
 html.dark .md-dg-desc { color: #a1a1aa; }
-.md-dg-text { position: absolute; box-sizing: border-box; padding: 6px 8px; font-size: 13px; line-height: 1.45; color: #3f3f46; }
+.md-dg-text { position: absolute; box-sizing: border-box; max-width: 320px; padding: 4px 6px; font-size: 13px; line-height: 1.45; color: #3f3f46; }
 html.dark .md-dg-text { color: #d4d4d8; }
-.md-dg-frame {
-  position: absolute; box-sizing: border-box; border: 1.5px dashed hsl(215 18% 58% / 0.75); border-radius: 12px;
-  background: hsl(215 30% 55% / 0.05);
+.md-dg-header {
+  position: absolute; box-sizing: border-box; padding: 2px 4px; white-space: nowrap;
+  font-size: 20px; font-weight: 800; letter-spacing: -0.01em; color: #18181b;
 }
-.md-dg-frame span { position: absolute; top: 7px; left: 14px; font-size: 12px; font-weight: 600; color: hsl(215 15% 45%); }
-html.dark .md-dg-frame span { color: hsl(215 15% 70%); }
+html.dark .md-dg-header { color: #f4f4f5; }
+.md-dg-text { white-space: normal; }

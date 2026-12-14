@@ -89,13 +89,15 @@
     const d = drag;
     drag = null;
     panning = false;
-    // a plain click on the empty backdrop closes
-    if (d && !d.moved && e.target === stage) close();
+    // A plain click (no drag) never closes — it zooms: in at the clicked spot
+    // when the image is fitted, back to fit otherwise.
+    if (d && !d.moved) clickZoom(e);
   }
-  function onDbl(e: MouseEvent) {
+  let fitted = $derived(Math.abs(scale - fitScale()) < 0.005);
+  function clickZoom(e: { clientX: number; clientY: number }) {
+    if (!fitted) return fit();
     const [cx, cy] = centreOffset(e);
-    if (Math.abs(scale - 1) < 0.01) fit();
-    else zoomTo(1, cx, cy);
+    zoomTo(Math.min(MAX, Math.max(1, scale * 2.5)), cx, cy);
   }
 
   function onKey(e: KeyboardEvent) {
@@ -121,11 +123,11 @@
       bind:this={stage}
       class="stage"
       class:grabbing={panning}
+      class:zoomed={!fitted}
       onwheel={onWheel}
       onpointerdown={onDown}
       onpointermove={onMove}
       onpointerup={onUp}
-      ondblclick={onDbl}
     >
       <img
         {src}
@@ -145,10 +147,13 @@
       <span class="sep"></span>
       <button type="button" class="txt" title="Fit to screen (0)" onclick={fit}>Fit</button>
       <button type="button" class="txt" title="Actual size (1)" onclick={() => zoomTo(1)}>100%</button>
+      <span class="sep"></span>
+      <span class="hint">{fitted ? "Click to zoom in" : "Click to fit · drag to move"}</span>
     </div>
 
-    <button type="button" class="close" title="Close (Esc)" aria-label="Close" onclick={close}>
+    <button type="button" class="close" title="Close (Esc)" onclick={close}>
       <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 5l10 10M15 5L5 15" /></svg>
+      <span>Close</span><kbd>Esc</kbd>
     </button>
     {#if alt}<p class="caption">{alt}</p>{/if}
   </div>
@@ -158,8 +163,9 @@
   .viewer { position: fixed; inset: 0; z-index: 90; background: rgb(10 10 12 / 0.92); }
   .stage {
     position: absolute; inset: 0; overflow: hidden;
-    cursor: grab; touch-action: none; user-select: none;
+    cursor: zoom-in; touch-action: none; user-select: none;
   }
+  .stage.zoomed { cursor: zoom-out; }
   .stage.grabbing { cursor: grabbing; }
   .stage img {
     position: absolute; left: 50%; top: 50%; max-width: none; transform-origin: center;
@@ -178,12 +184,17 @@
   }
   .bar button.txt { font-size: 12.5px; font-weight: 600; }
   .bar button:hover { background: rgb(255 255 255 / 0.12); }
+  .hint { padding: 0 8px 0 2px; color: #a1a1aa; font-size: 12px; white-space: nowrap; }
   .pct { min-width: 46px; text-align: center; font-variant-numeric: tabular-nums; color: #d4d4d8; }
   .sep { width: 1px; height: 18px; margin: 0 4px; background: rgb(255 255 255 / 0.15); }
   .close {
-    position: absolute; top: 16px; right: 16px; display: grid; place-items: center;
-    width: 38px; height: 38px; border-radius: 999px; color: #fff; cursor: pointer;
+    position: absolute; top: 16px; right: 16px; display: flex; align-items: center; gap: 7px;
+    height: 38px; padding: 0 10px 0 12px; border-radius: 999px; color: #fff; cursor: pointer; font-size: 13px; font-weight: 600;
     background: rgb(30 30 34 / 0.9); border: 1px solid rgb(255 255 255 / 0.12);
+  }
+  .close kbd {
+    padding: 1px 6px; border-radius: 5px; font: inherit; font-size: 11px; font-weight: 500;
+    color: #d4d4d8; background: rgb(255 255 255 / 0.1);
   }
   .close:hover { background: var(--accent, #2563eb); }
   .close svg { width: 16px; height: 16px; }

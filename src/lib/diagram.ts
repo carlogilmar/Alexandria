@@ -4,8 +4,8 @@
 //   {"height": 360,
 //   "nodes": [
 //     {"id":1,"kind":"card","x":0,"y":0,"w":240,"title":"Client","desc":"","color":"blue"},
-//     {"id":2,"kind":"frame","x":-40,"y":-60,"w":420,"h":300,"text":"Backend"},
-//     {"id":3,"kind":"text","x":0,"y":200,"w":220,"h":90,"text":"A note"}
+//     {"id":2,"kind":"header","x":0,"y":-80,"text":"Request flow"},
+//     {"id":3,"kind":"text","x":0,"y":200,"w":220,"text":"A note"}
 //   ],
 //   "edges": [
 //     {"from":1,"to":4,"fh":"r","th":"l","label":"HTTP"}
@@ -18,7 +18,7 @@
 import type MarkdownIt from "markdown-it";
 import { CARD_COLORS, cardAccent } from "$lib/cardColors";
 
-export type DiagramKind = "card" | "text" | "frame";
+export type DiagramKind = "card" | "text" | "header";
 export type Side = "t" | "r" | "b" | "l";
 export type DiagramNode = {
   id: number;
@@ -36,10 +36,12 @@ export type DiagramEdge = { from: number; to: number; fh?: Side; th?: Side; labe
 export type DiagramData = { height: number; nodes: DiagramNode[]; edges: DiagramEdge[] };
 
 export const DIAGRAM_DEFAULT_HEIGHT = 360;
+export const CARD_W = 200;
 export const DIAGRAM_MIN_HEIGHT = 200;
 export const DIAGRAM_MAX_HEIGHT = 1200;
 const SIDES = new Set(["t", "r", "b", "l"]);
-const KINDS = new Set(["card", "text", "frame"]);
+// (Frames were dropped in the second round; an old `frame` node is skipped.)
+const KINDS = new Set(["card", "text", "header"]);
 
 export function emptyDiagram(): DiagramData {
   return { height: DIAGRAM_DEFAULT_HEIGHT, nodes: [], edges: [] };
@@ -173,13 +175,11 @@ export function renderDiagram(source: string, title: string, md: MarkdownIt): st
     );
   }
 
-  // Frames first so they sit behind everything, like the Blueprint canvas.
-  const ordered = [...d.nodes].sort((a, b) => Number(b.kind === "frame") - Number(a.kind === "frame"));
-  const nodesHtml = ordered
+  const nodesHtml = d.nodes
     .map((n) => {
-      const pos = `left:${n.x}px;top:${n.y}px;width:${n.w ?? (n.kind === "card" ? 240 : n.kind === "frame" ? 420 : 220)}px;`;
-      if (n.kind === "frame") {
-        return `<div class="md-dg-frame" style="${pos}height:${n.h ?? 300}px"><span>${esc(n.text ?? "")}</span></div>`;
+      const pos = `left:${n.x}px;top:${n.y}px;` + (n.w != null ? `width:${n.w}px;` : n.kind === "card" ? `width:${CARD_W}px;` : "");
+      if (n.kind === "header") {
+        return `<div class="md-dg-header" style="${pos}">${esc(n.text ?? "")}</div>`;
       }
       if (n.kind === "text") {
         return `<div class="md-dg-text" style="${pos}${n.h ? `min-height:${n.h}px` : ""}">${esc(n.text ?? "").replace(/\n/g, "<br>")}</div>`;
@@ -243,7 +243,7 @@ function bezier(p: [number, number], ps: Side, q: [number, number], qs: Side): {
 function layoutScene(scene: HTMLElement) {
   const body = scene.parentElement as HTMLElement | null;
   if (!body || !scene.isConnected) return;
-  const els = Array.from(scene.querySelectorAll<HTMLElement>(".md-dg-card, .md-dg-text, .md-dg-frame"));
+  const els = Array.from(scene.querySelectorAll<HTMLElement>(".md-dg-card, .md-dg-text, .md-dg-header"));
   if (!els.length) return;
   // Bounds in scene coordinates (offsets ignore the transform we set below).
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;

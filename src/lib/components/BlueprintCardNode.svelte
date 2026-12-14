@@ -11,11 +11,6 @@
     description: string;
     color: string | null;
     imageUrl: string | null;
-    // Optional overrides so a canvas without store rows (the ```diagram note
-    // block, Sprint 85) can reuse this card. Absent → the Blueprint store.
-    onUpdate?: (nodeId: number, title: string | null, description: string | null) => Promise<void> | void;
-    onResize?: (nodeId: number, width: number, height: number) => Promise<void> | void;
-    onColor?: (nodeId: number, color: string | null) => Promise<void> | void;
   };
   type Props = {
     id: string;
@@ -25,10 +20,6 @@
   let { id, data, selected = false }: Props = $props();
 
   const { deleteElements } = useSvelteFlow();
-  const update = (t: string | null, d: string | null) =>
-    data.onUpdate ? data.onUpdate(data.nodeId, t, d) : app.updateBlueprintCard(data.nodeId, t, d);
-  const setColor = (c: string | null) =>
-    data.onColor ? data.onColor(data.nodeId, c) : app.setBlueprintCardColor(data.nodeId, c);
   // Markdown for the description. Mermaid fences are deliberately NOT
   // hydrated inside cards (diagram-in-diagram; breaks PNG export fidelity) —
   // they render as the plain placeholder block.
@@ -57,7 +48,7 @@
     editingTitle = false;
     const next = titleDraft.trim();
     if (next === data.title || !next) return;
-    await update(next, null);
+    await app.updateBlueprintCard(data.nodeId, next, null);
   }
   function onTitleKey(e: KeyboardEvent) {
     if (e.key === "Enter" || e.key === "Escape") {
@@ -83,7 +74,7 @@
   async function commitDesc() {
     editingDesc = false;
     if (descDraft === data.description) return;
-    await update(null, descDraft);
+    await app.updateBlueprintCard(data.nodeId, null, descDraft);
   }
   function onDescKey(e: KeyboardEvent) {
     if (e.key === "Escape") {
@@ -127,9 +118,7 @@
     lineClass="bp-card-resize-line"
     handleClass="bp-card-resize-handle"
     onResizeEnd={(_e, params) => {
-      void (data.onResize
-        ? data.onResize(data.nodeId, params.width, params.height)
-        : app.resizeBlueprintNode(data.nodeId, params.width, params.height));
+      void app.resizeBlueprintNode(data.nodeId, params.width, params.height);
     }}
   />
 
@@ -234,7 +223,10 @@
           aria-label={`Color: ${c.name}`}
           onclick={(e) => {
             e.stopPropagation();
-            void setColor(data.color === c.name ? null : c.name);
+            void app.setBlueprintCardColor(
+              data.nodeId,
+              data.color === c.name ? null : c.name,
+            );
           }}
         ></button>
       {/each}
@@ -245,7 +237,7 @@
         aria-label="Clear color"
         onclick={(e) => {
           e.stopPropagation();
-          void setColor(null);
+          void app.setBlueprintCardColor(data.nodeId, null);
         }}
       >
         ×
