@@ -455,8 +455,31 @@ export type BlueprintNode = {
   y: number;
   width: number | null;
   height: number | null;
+  // Sprint 86 card variants (all null on a plain card).
+  shape: BlueprintShape | null;
+  /** Icon node: an emoji or `c:<concept>`; "" = placed, not picked yet. */
+  icon: string | null;
+  refKind: BlueprintRefKind | null;
+  refId: number | null;
   createdAt: string;
   updatedAt: string;
+};
+
+export type BlueprintShape = "decision" | "database" | "queue";
+export type BlueprintRefKind = "note" | "board" | "blueprint" | "task";
+/** null = animated dashes (the original look). */
+export type BlueprintEdgeStyle = "solid" | "dotted" | "both" | "plain";
+
+export type BlueprintCardInit = {
+  title: string;
+  description?: string;
+  x: number;
+  y: number;
+  width?: number | null;
+  shape?: BlueprintShape | null;
+  icon?: string | null;
+  refKind?: BlueprintRefKind | null;
+  refId?: number | null;
 };
 
 export type BlueprintEdge = {
@@ -467,6 +490,8 @@ export type BlueprintEdge = {
   sourceHandle: string | null;
   targetHandle: string | null;
   label: string | null;
+  step: number | null;
+  style: BlueprintEdgeStyle | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -573,6 +598,16 @@ export const updateBlueprintEdgeLabel = (id: number, label: string | null) =>
   invoke<BlueprintEdge>("update_blueprint_edge_label", { id, label });
 export const removeBlueprintEdge = (id: number) =>
   invoke<void>("remove_blueprint_edge", { id });
+// Sprint 86
+export const addBlueprintCardVariant = (blueprintId: number, init: BlueprintCardInit) =>
+  invoke<BlueprintNode>("add_blueprint_card_variant", { blueprintId, init });
+export const setBlueprintCardIcon = (id: number, icon: string) =>
+  invoke<BlueprintNode>("set_blueprint_card_icon", { id, icon });
+export const setBlueprintEdgeStyle = (id: number, style: BlueprintEdgeStyle | null) =>
+  invoke<BlueprintEdge>("set_blueprint_edge_style", { id, style });
+export const setBlueprintEdgeStep = (id: number, step: number | null) =>
+  invoke<BlueprintEdge>("set_blueprint_edge_step", { id, step });
+export const openEmojiPicker = () => invoke<void>("open_emoji_picker");
 
 // Passwords vault (Sprint 41)
 export type VaultStatus = { initialized: boolean; unlocked: boolean };

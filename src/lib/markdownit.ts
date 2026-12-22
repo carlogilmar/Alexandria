@@ -1749,9 +1749,12 @@ function addBoardEmbeds(md: MarkdownIt): void {
         tokens[i + 1].type === "inline" &&
         tokens[i + 2].type === "paragraph_close"
       ) {
-        const m = /^\{\{\s*(board|blueprint)[\s:]+(\d+)\s*\}\}$/i.exec(
-          tokens[i + 1].content.trim(),
-        );
+        // `{{board N}}` / `{{blueprint N}}`, or a bare `blueprint:N` alone on a
+        // line (what the blueprint's id chip copies since Sprint 86).
+        const txt = tokens[i + 1].content.trim();
+        const m =
+          /^\{\{\s*(board|blueprint)[\s:]+(\d+)\s*\}\}$/i.exec(txt) ??
+          /^(blueprint):(\d+)$/i.exec(txt);
         if (m) {
           const t = new state.Token("html_block", "", 0);
           // `{{blueprint N}}` (Sprint 79) → a blueprint preview card.

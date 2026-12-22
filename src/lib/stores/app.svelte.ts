@@ -95,6 +95,10 @@ import {
   addBlueprintEdge as addBlueprintEdgeIpc,
   updateBlueprintEdgeLabel as updateBlueprintEdgeLabelIpc,
   removeBlueprintEdge as removeBlueprintEdgeIpc,
+  addBlueprintCardVariant as addBlueprintCardVariantIpc,
+  setBlueprintCardIcon as setBlueprintCardIconIpc,
+  setBlueprintEdgeStyle as setBlueprintEdgeStyleIpc,
+  setBlueprintEdgeStep as setBlueprintEdgeStepIpc,
   getIndexDoc,
   updateIndexDoc,
   listFeedbackBoards,
@@ -131,6 +135,8 @@ import {
   type BlueprintSummary,
   type BlueprintNode,
   type BlueprintEdge,
+  type BlueprintCardInit,
+  type BlueprintEdgeStyle,
   type Note,
   type NoteSummary,
   type Stats,
@@ -1504,6 +1510,46 @@ class AppStore {
     } catch (e) {
       this.setFlash(String(e));
       return null;
+    }
+  }
+
+  // Sprint 86: shapes, icon nodes, linked items, checklists (all cards).
+  async addBlueprintCardVariant(init: BlueprintCardInit): Promise<BlueprintNode | null> {
+    if (!this.selectedBlueprint) return null;
+    try {
+      const created = await addBlueprintCardVariantIpc(this.selectedBlueprint.id, init);
+      this.blueprintNodes = [...this.blueprintNodes, created];
+      return created;
+    } catch (e) {
+      this.setFlash(String(e));
+      return null;
+    }
+  }
+
+  async setBlueprintCardIcon(id: number, icon: string) {
+    try {
+      const updated = await setBlueprintCardIconIpc(id, icon);
+      this.blueprintNodes = this.blueprintNodes.map((n) => (n.id === id ? updated : n));
+    } catch (e) {
+      this.setFlash(String(e));
+    }
+  }
+
+  async setBlueprintEdgeStyle(id: number, style: BlueprintEdgeStyle | null) {
+    try {
+      const updated = await setBlueprintEdgeStyleIpc(id, style);
+      this.blueprintEdges = this.blueprintEdges.map((e) => (e.id === id ? updated : e));
+    } catch (e) {
+      this.setFlash(String(e));
+    }
+  }
+
+  async setBlueprintEdgeStep(id: number, step: number | null) {
+    try {
+      const updated = await setBlueprintEdgeStepIpc(id, step);
+      this.blueprintEdges = this.blueprintEdges.map((e) => (e.id === id ? updated : e));
+    } catch (e) {
+      this.setFlash(String(e));
     }
   }
 

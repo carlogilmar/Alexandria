@@ -336,6 +336,13 @@ pub struct BlueprintNode {
     pub y: f64,
     pub width: Option<f64>,
     pub height: Option<f64>,
+    // Sprint 86 (migration 0039): card variants. A card with `shape` draws as
+    // that shape, with `icon` (even '') as an icon node, with `ref_kind` as a
+    // link to another item.
+    pub shape: Option<String>,
+    pub icon: Option<String>,
+    pub ref_kind: Option<String>,
+    pub ref_id: Option<i64>,
     pub created_at: String,
     pub updated_at: String,
 }
@@ -350,6 +357,9 @@ pub struct BlueprintEdge {
     pub source_handle: Option<String>,
     pub target_handle: Option<String>,
     pub label: Option<String>,
+    // Sprint 86: presenter step number + line style (NULL = animated dashes).
+    pub step: Option<i64>,
+    pub style: Option<String>,
     pub created_at: String,
     pub updated_at: String,
 }

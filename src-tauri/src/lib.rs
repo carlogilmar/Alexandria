@@ -152,6 +152,11 @@ pub fn run() {
             commands::blueprints::add_blueprint_edge,
             commands::blueprints::update_blueprint_edge_label,
             commands::blueprints::remove_blueprint_edge,
+            commands::blueprints::add_blueprint_card_variant,
+            commands::blueprints::set_blueprint_card_icon,
+            commands::blueprints::set_blueprint_edge_style,
+            commands::blueprints::set_blueprint_edge_step,
+            commands::blueprints::open_emoji_picker,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

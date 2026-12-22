@@ -43,6 +43,12 @@ argon2 = "0.5"
 chacha20poly1305 = "0.10"
 zeroize = "1"
 
+# Sprint 86: open the macOS emoji picker (Character Viewer) for Blueprint icon
+# nodes. Same versions tao already pulls in, so nothing new is downloaded.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSResponder"] }
+
 [dev-dependencies]
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 

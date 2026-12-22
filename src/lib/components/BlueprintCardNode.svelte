@@ -3,7 +3,8 @@
   import { app } from "$lib/stores/app.svelte";
   import { theme } from "$lib/stores/theme.svelte";
   import { CARD_COLORS, cardAccent } from "$lib/cardColors";
-  import { createMarkdownIt } from "$lib/markdownit";
+  import { createMarkdownIt, toggleTaskInSource } from "$lib/markdownit";
+  import { checklistProgress } from "$lib/blueprintElements";
 
   type CardData = {
     nodeId: number;
@@ -83,6 +84,20 @@
     }
   }
 
+  // Checklist (Sprint 86): a click on a `- [ ]` box ticks it in place instead
+  // of opening the editor; anything else in the description still edits.
+  function onDescClick(e: MouseEvent) {
+    const box = (e.target as HTMLElement | null)?.closest?.("input.md-task");
+    if (box instanceof HTMLInputElement) {
+      e.stopPropagation();
+      const next = toggleTaskInSource(data.description, Number(box.dataset.task));
+      if (next !== null) void app.updateBlueprintCard(data.nodeId, null, next);
+      return;
+    }
+    startDescEdit(e);
+  }
+  let progress = $derived(checklistProgress(data.description));
+
   function removeNode(e: MouseEvent) {
     e.stopPropagation();
     void deleteElements({ nodes: [{ id }] });
@@ -108,6 +123,7 @@
 <div
   class="bp-card"
   class:bp-card-selected={selected}
+  class:bp-card-solo={!descHtml && !editingDesc && !data.imageUrl}
   style:--bp-accent={accent}
   style:background={bg}
 >
@@ -189,25 +205,23 @@
       class="bp-card-desc markdown-body"
       role="textbox"
       tabindex="0"
-      onclick={startDescEdit}
+      onclick={onDescClick}
       onkeydown={(e) => {
         if (e.key === "Enter") startDescEdit(e);
       }}
     >
       {@html descHtml}
     </div>
-  {:else if !data.imageUrl}
-    <div
-      class="bp-card-desc bp-card-desc-empty"
-      role="textbox"
-      tabindex="0"
-      onclick={startDescEdit}
-      onkeydown={(e) => {
-        if (e.key === "Enter") startDescEdit(e);
-      }}
-    >
-      (description — click to edit)
-    </div>
+    {#if progress.total > 0}
+      <div class="bp-card-progress" title="{progress.done} of {progress.total} done">
+        <i style:width="{(progress.done / progress.total) * 100}%"></i>
+      </div>
+    {/if}
+  {:else if selected && !data.imageUrl}
+    <!-- No description: the card shows only its title. Selecting it offers one. -->
+    <button type="button" class="bp-card-adddesc nodrag" onclick={startDescEdit}>
+      ＋ description
+    </button>
   {/if}
 
   {#if selected}
@@ -343,9 +357,20 @@
     outline: none;
     opacity: 0.85;
   }
-  .bp-card-desc-empty {
-    font-style: italic;
-    opacity: 0.4;
+  /* Title-only card: centre the name in the card. */
+  .bp-card-solo {
+    justify-content: center;
+  }
+  .bp-card-adddesc {
+    align-self: center;
+    margin-top: 6px;
+    padding: 1px 8px;
+    border-radius: 99px;
+    font-size: 11px;
+    cursor: pointer;
+    color: var(--accent, #2563eb);
+    background: transparent;
+    border: 1px dashed color-mix(in srgb, var(--accent, #2563eb) 45%, transparent);
   }
   .bp-card-desc-edit {
     width: 100%;
@@ -386,6 +411,34 @@
   }
   .bp-card-desc :global(li) {
     margin: 0.1em 0;
+  }
+  /* Checklist items: no bullet, an accent checkbox, done items struck. */
+  .bp-card-desc :global(li.task-list-item) {
+    list-style: none;
+  }
+  .bp-card-desc :global(input.md-task) {
+    accent-color: var(--bp-accent);
+    margin: 0 6px 0 0;
+    vertical-align: -1px;
+    cursor: pointer;
+  }
+  .bp-card-desc :global(li.task-done) {
+    text-decoration: line-through;
+    opacity: 0.55;
+  }
+  .bp-card-progress {
+    flex: none;
+    height: 4px;
+    margin-top: 8px;
+    border-radius: 9px;
+    overflow: hidden;
+    background: color-mix(in srgb, var(--bp-accent) 18%, transparent);
+  }
+  .bp-card-progress i {
+    display: block;
+    height: 100%;
+    background: var(--bp-accent);
+    transition: width 0.25s;
   }
   /* Tables: fill the card's width, everything centered, always on a WHITE
      surface — readable whatever the card's tint, in light or dark mode.

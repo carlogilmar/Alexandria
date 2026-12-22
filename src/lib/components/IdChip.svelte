@@ -8,11 +8,10 @@
 
   let { kind, id }: Props = $props();
 
-  // Boards and blueprints embed into notes via `{{board N}}` / `{{blueprint N}}`
-  // (a read-only mini-kanban / a preview card — Sprint 79), not an entity link.
-  let ref = $derived(
-    kind === "board" || kind === "blueprint" ? `{{${kind} ${id}}}` : `${kind}:${id}`,
-  );
+  // Boards embed into notes via `{{board N}}` (a read-only mini-kanban). A
+  // blueprint copies `blueprint:N`: alone on a line it renders the preview card
+  // (Sprint 79), inside a link it navigates (`[label](blueprint:N)`).
+  let ref = $derived(kind === "board" ? `{{board ${id}}}` : `${kind}:${id}`);
 
   async function copy() {
     try {

@@ -9,9 +9,11 @@
     SvelteFlow,
     getNodesBounds,
     getViewportForBounds,
+    MarkerType,
     useSvelteFlow,
     type Connection,
     type Edge,
+    type EdgeTypes,
     type Node,
     type NodeTypes,
   } from "@xyflow/svelte";
@@ -23,8 +25,16 @@
     saveImageFile,
     copyImageToClipboard,
     type BlueprintEdge,
+    type BlueprintEdgeStyle,
     type BlueprintNode,
   } from "$lib/ipc";
+  import BlueprintShapeNode from "$lib/components/BlueprintShapeNode.svelte";
+  import BlueprintIconNode from "$lib/components/BlueprintIconNode.svelte";
+  import BlueprintLinkedNode from "$lib/components/BlueprintLinkedNode.svelte";
+  import BlueprintEdgeLine from "$lib/components/BlueprintEdgeLine.svelte";
+  import BlueprintAddMenu, { type AddAction } from "$lib/components/BlueprintAddMenu.svelte";
+  import BlueprintIconPicker from "$lib/components/BlueprintIconPicker.svelte";
+  import { CHECKLIST_SEED, shapeDef } from "$lib/blueprintElements";
   import BlueprintCardNode from "$lib/components/BlueprintCardNode.svelte";
   import BlueprintFrameNode from "$lib/components/BlueprintFrameNode.svelte";
   import IdChip from "$lib/components/IdChip.svelte";
@@ -49,6 +59,46 @@
     app.resizeBlueprintNode(nodeId, width, height);
 
   function toFlowNode(n: BlueprintNode): Node {
+    // Sprint 86 card variants: same row kind ('card'), drawn by their own node
+    // component. Order matters: a shape, then an icon node, then a link.
+    if (n.kind === "card" && n.shape) {
+      const def = shapeDef(n.shape);
+      return {
+        id: String(n.id),
+        type: "bpShape",
+        zIndex: 1,
+        position: { x: n.x, y: n.y },
+        width: n.width ?? def.w,
+        height: n.height ?? def.h,
+        data: { nodeId: n.id, title: n.title, color: n.color, shape: n.shape },
+      };
+    }
+    if (n.kind === "card" && n.icon !== null && n.icon !== undefined) {
+      return {
+        id: String(n.id),
+        type: "bpIcon",
+        zIndex: 1,
+        position: { x: n.x, y: n.y },
+        width: n.width ?? 128,
+        data: {
+          nodeId: n.id,
+          title: n.title,
+          icon: n.icon,
+          color: n.color,
+          onPickIcon: openIconPicker,
+        },
+      };
+    }
+    if (n.kind === "card" && n.refKind && n.refId !== null) {
+      return {
+        id: String(n.id),
+        type: "bpLinked",
+        zIndex: 1,
+        position: { x: n.x, y: n.y },
+        width: n.width ?? 240,
+        data: { nodeId: n.id, title: n.title, refKind: n.refKind, refId: n.refId },
+      };
+    }
     if (n.kind === "card") {
       return {
         id: String(n.id),
@@ -130,18 +180,30 @@
     };
   }
 
-  function toFlowEdge(e: BlueprintEdge): Edge {
+  // Connection line styles (Sprint 86). null = the original marching dashes
+  // with no arrow heads (the motion already conveys direction); the others
+  // are static lines with closed arrows.
+  const ARROW = { type: MarkerType.ArrowClosed, width: 16, height: 16 };
+  function toFlowEdge(e: BlueprintEdge, focus: "hot" | "dim" | null): Edge {
+    const st = e.style;
     return {
       id: String(e.id),
+      type: "bpEdge",
       source: String(e.sourceId),
       target: String(e.targetId),
       sourceHandle: e.sourceHandle ?? undefined,
       targetHandle: e.targetHandle ?? undefined,
       label: e.label ?? undefined,
-      // Marching dotted line — reads as "flow" on a design canvas. No arrow
-      // heads: the motion already conveys direction.
-      animated: true,
-      style: "stroke-dasharray: 6 4;",
+      animated: !st,
+      style: !st
+        ? "stroke-dasharray: 6 4;"
+        : st === "dotted"
+          ? "stroke-dasharray: 1.5 5; stroke-linecap: round; stroke-width: 2;"
+          : undefined,
+      markerEnd: st && st !== "plain" ? ARROW : undefined,
+      markerStart: st === "both" ? ARROW : undefined,
+      class: focus ? `bp-step-${focus}` : undefined,
+      data: { step: e.step, focus, onLabelClick: onEdgeLabelClick },
     };
   }
 
@@ -151,6 +213,12 @@
     textNote: MapTextNode as unknown as NodeTypes[string],
     comment: MapCommentNode as unknown as NodeTypes[string],
     title: MapTitleNode as unknown as NodeTypes[string],
+    bpShape: BlueprintShapeNode as unknown as NodeTypes[string],
+    bpIcon: BlueprintIconNode as unknown as NodeTypes[string],
+    bpLinked: BlueprintLinkedNode as unknown as NodeTypes[string],
+  };
+  const edgeTypes: EdgeTypes = {
+    bpEdge: BlueprintEdgeLine as unknown as EdgeTypes[string],
   };
 
   // Reactive sync from store → local flow arrays. Same discipline as
@@ -172,6 +240,9 @@
     if (ad.description !== bd.description) return false;
     if (ad.color !== bd.color) return false;
     if (ad.imageUrl !== bd.imageUrl) return false;
+    if (ad.shape !== bd.shape) return false;
+    if (ad.icon !== bd.icon) return false;
+    if (ad.refKind !== bd.refKind || ad.refId !== bd.refId) return false;
     if (a.class !== b.class) return false;
     return true;
   }
@@ -182,7 +253,13 @@
       a.target === b.target &&
       a.sourceHandle === b.sourceHandle &&
       a.targetHandle === b.targetHandle &&
-      a.label === b.label
+      a.label === b.label &&
+      a.style === b.style &&
+      a.animated === b.animated &&
+      a.class === b.class &&
+      (a.markerEnd === undefined) === (b.markerEnd === undefined) &&
+      (a.markerStart === undefined) === (b.markerStart === undefined) &&
+      (a.data as { step?: unknown })?.step === (b.data as { step?: unknown })?.step
     );
   }
 
@@ -191,10 +268,23 @@
 
     // Read justAddedId so this effect re-runs when a node is flashed / cleared.
     const flashId = justAddedId;
+    // Presenter steps (Sprint 86): while a step is playing, its connections and
+    // their two ends are "hot", everything else dims.
+    const stepOn = presenting && playStep > 0;
+    const hotNodes = new Set<number>();
+    if (stepOn) {
+      for (const e of app.blueprintEdges) {
+        if (e.step === playStep) {
+          hotNodes.add(e.sourceId);
+          hotNodes.add(e.targetId);
+        }
+      }
+    }
     const nextNodes: Node[] = [];
     const seenNodeIds = new Set<string>();
     for (const n of app.blueprintNodes) {
       const candidate = toFlowNode(n);
+      if (stepOn && n.kind !== "frame") candidate.class = hotNodes.has(n.id) ? "bp-step-hot" : "bp-step-dim";
       if (n.id === flashId) candidate.class = "bp-flash-new";
       const cached = flowNodeCache.get(candidate.id);
       const chosen = cached && sameNode(cached, candidate) ? cached : candidate;
@@ -209,7 +299,7 @@
     const nextEdges: Edge[] = [];
     const seenEdgeIds = new Set<string>();
     for (const e of app.blueprintEdges) {
-      const candidate = toFlowEdge(e);
+      const candidate = toFlowEdge(e, stepOn ? (e.step === playStep ? "hot" : "dim") : null);
       const cached = flowEdgeCache.get(candidate.id);
       const chosen = cached && sameEdge(cached, candidate) ? cached : candidate;
       flowEdgeCache.set(chosen.id, chosen);
@@ -278,55 +368,96 @@
     }
   }
 
-  // ----- edge label editing (click an edge) -----
-  let edgeLabelEdit = $state<{
+  // ----- connection popover (click an edge or its label) -----
+  // Sprint 86: label + line style + presenter step + delete (asks first).
+  let edgePop = $state<{
     id: number;
     x: number;
     y: number;
     draft: string;
+    confirmDelete: boolean;
   } | null>(null);
   let edgeLabelInput: HTMLInputElement | undefined = $state();
+  let edgePopEl: HTMLDivElement | undefined = $state();
+  let poppedEdge = $derived(
+    edgePop ? (app.blueprintEdges.find((e) => e.id === edgePop!.id) ?? null) : null,
+  );
 
-  function onEdgeClick(args: { edge: Edge; event: MouseEvent | TouchEvent }) {
-    const id = Number(args.edge.id);
-    if (!Number.isFinite(id)) return;
-    const ev = args.event as MouseEvent;
+  function openEdgePop(id: number, clientX: number, clientY: number) {
+    if (presenting) return;
     const existing = app.blueprintEdges.find((e) => e.id === id);
-    edgeLabelEdit = {
-      id,
-      x: ev.clientX,
-      y: ev.clientY,
-      draft: existing?.label ?? "",
-    };
+    if (!existing) return;
+    closeMenus();
+    // Switching straight to another connection: keep the first one's label.
+    if (edgePop && edgePop.id !== id) void commitEdgeLabel();
+    edgePop = { id, x: clientX, y: clientY, draft: existing.label ?? "", confirmDelete: false };
     queueMicrotask(() => {
       edgeLabelInput?.focus();
       edgeLabelInput?.select();
     });
   }
+  function onEdgeClick(args: { edge: Edge; event: MouseEvent | TouchEvent }) {
+    const id = Number(args.edge.id);
+    if (!Number.isFinite(id)) return;
+    const ev = args.event as MouseEvent;
+    openEdgePop(id, ev.clientX, ev.clientY);
+  }
+  // Stable (handed to every edge's data): a click on a label or step badge.
+  function onEdgeLabelClick(edgeId: string, e: MouseEvent) {
+    e.stopPropagation();
+    openEdgePop(Number(edgeId), e.clientX, e.clientY);
+  }
   async function commitEdgeLabel() {
-    if (!edgeLabelEdit) return;
-    const { id, draft } = edgeLabelEdit;
-    edgeLabelEdit = null;
+    if (!edgePop) return;
+    const { id, draft } = edgePop;
     const label = draft.trim();
     const existing = app.blueprintEdges.find((e) => e.id === id);
-    if ((existing?.label ?? "") === label) return;
+    if (!existing || (existing.label ?? "") === label) return;
     await app.updateBlueprintEdgeLabel(id, label || null);
+  }
+  async function closeEdgePop() {
+    if (!edgePop) return;
+    await commitEdgeLabel();
+    edgePop = null;
   }
   function onEdgeLabelKey(e: KeyboardEvent) {
     if (e.key === "Enter") {
       e.preventDefault();
-      void commitEdgeLabel();
+      void closeEdgePop();
     } else if (e.key === "Escape") {
       e.preventDefault();
-      edgeLabelEdit = null;
+      e.stopPropagation();
+      edgePop = null;
     }
   }
   async function deleteEditedEdge() {
-    if (!edgeLabelEdit) return;
-    const { id } = edgeLabelEdit;
-    edgeLabelEdit = null;
+    if (!edgePop) return;
+    if (!edgePop.confirmDelete) {
+      edgePop.confirmDelete = true;
+      return;
+    }
+    const { id } = edgePop;
+    edgePop = null;
     await app.removeBlueprintEdge(id);
   }
+  function nextFreeStep(): number {
+    return Math.max(0, ...app.blueprintEdges.map((e) => e.step ?? 0)) + 1;
+  }
+  function setStep(step: number | null) {
+    if (!edgePop) return;
+    void app.setBlueprintEdgeStep(edgePop.id, step);
+  }
+  function setStyle(style: BlueprintEdgeStyle | null) {
+    if (!edgePop) return;
+    void app.setBlueprintEdgeStyle(edgePop.id, style);
+  }
+  const EDGE_STYLES: { id: BlueprintEdgeStyle | null; label: string; path: string; dash?: string; start?: boolean; end?: boolean }[] = [
+    { id: null, label: "Animated (dashes)", path: "M3 9h24", dash: "4 3" },
+    { id: "solid", label: "Solid arrow", path: "M3 9h22", end: true },
+    { id: "dotted", label: "Dotted arrow", path: "M3 9h22", dash: "1 3.5", end: true },
+    { id: "both", label: "Two-way", path: "M6 9h18", start: true, end: true },
+    { id: "plain", label: "Plain line, no arrow", path: "M3 9h24" },
+  ];
 
   // ----- adding nodes -----
   let svelteFlowEl: HTMLDivElement | undefined = $state();
@@ -368,7 +499,7 @@
   let justAddedId = $state<number | null>(null);
   let flashTimer: ReturnType<typeof setTimeout> | null = null;
 
-  function revealNode(node: BlueprintNode | null) {
+  function revealNode(node: BlueprintNode | null, pan = true) {
     if (!node) return;
     justAddedId = node.id;
     if (flashTimer) clearTimeout(flashTimer);
@@ -377,6 +508,8 @@
       flashTimer = null;
     }, 1600);
     // Let the store→flow sync run first, then pan. Keep the user's zoom.
+    // (No pan for a double-click add: it lands where you're already looking.)
+    if (!pan) return;
     const cx = node.x + (node.width ?? 240) / 2;
     const cy = node.y + (node.height ?? 60) / 2;
     queueMicrotask(() => {
@@ -385,32 +518,167 @@
     });
   }
 
-  async function handleAddCard() {
-    const pos = nextCascadePosition();
-    revealNode(await app.addBlueprintCard("New card", pos.x, pos.y));
+  // ----- the Add menu (Sprint 86) -----
+  // One "Add ▾" button in the toolbar, and the same menu at the cursor on a
+  // double-click of empty canvas (`addAt` = that flow point; the new element
+  // is centred on it).
+  let addOpen = $state(false);
+  let addAt = $state<{ left: number; top: number; flow: { x: number; y: number } } | null>(null);
+
+  function closeMenus() {
+    addOpen = false;
+    addAt = null;
   }
-  async function handleAddDecorative(kind: "text" | "comment" | "title") {
-    const pos = nextCascadePosition();
-    revealNode(await app.addBlueprintDecorative(kind, "", pos.x, pos.y));
-  }
-  async function handleAddFrame() {
+
+  function onCanvasDblClick(e: MouseEvent) {
+    if (presenting || exportMode || importOpen) return;
+    const t = e.target as Element | null;
+    if (!t || !t.closest(".svelte-flow")) return;
+    if (
+      t.closest(
+        ".svelte-flow__node, .svelte-flow__edge, .svelte-flow__edge-label, .svelte-flow__controls, .svelte-flow__minimap, .svelte-flow__panel, .svelte-flow__nodesselection",
+      )
+    ) {
+      return;
+    }
     if (!svelteFlowEl) return;
-    const FRAME_W = 420;
-    const FRAME_H = 300;
-    const rect = svelteFlowEl.getBoundingClientRect();
-    // Centre the frame on the current viewport (its top-left = centre - half).
-    const c = screenToFlow(
-      rect.left + rect.width / 2,
-      rect.top + rect.height / 2,
-    );
-    revealNode(
-      await app.addBlueprintFrame(
-        c.x - FRAME_W / 2,
-        c.y - FRAME_H / 2,
-        FRAME_W,
-        FRAME_H,
-      ),
-    );
+    const r = svelteFlowEl.getBoundingClientRect();
+    edgePop = null;
+    iconPick = null;
+    addOpen = false;
+    addAt = {
+      left: Math.max(8, Math.min(e.clientX - r.left + 10, r.width - 312)),
+      top: Math.max(8, Math.min(e.clientY - r.top + 10, r.height - 470)),
+      flow: screenToFlow(e.clientX, e.clientY),
+    };
+    // Keep the spot marker where the user clicked even if the menu was nudged.
+    addSpot = { left: e.clientX - r.left, top: e.clientY - r.top };
+  }
+  let addSpot = $state<{ left: number; top: number } | null>(null);
+
+  // Top-left for an element of size w×h: centred on the double-click point,
+  // else the usual cascade near the viewport centre.
+  function placeFor(at: { x: number; y: number } | null, w: number, h: number) {
+    if (at) return { x: at.x - w / 2, y: at.y - h / 2 };
+    return nextCascadePosition();
+  }
+
+  async function runAdd(action: AddAction) {
+    const at = addAt?.flow ?? null;
+    const pan = !at;
+    closeMenus();
+    addSpot = null;
+    switch (action.kind) {
+      case "card": {
+        const p = placeFor(at, 240, 60);
+        revealNode(await app.addBlueprintCard("New card", p.x, p.y), pan);
+        return;
+      }
+      case "shape": {
+        const def = shapeDef(action.shape);
+        const p = placeFor(at, def.w, def.h);
+        revealNode(
+          await app.addBlueprintCardVariant({ title: def.name, x: p.x, y: p.y, shape: action.shape }),
+          pan,
+        );
+        return;
+      }
+      case "icon": {
+        const p = placeFor(at, 128, 100);
+        const node = await app.addBlueprintCardVariant({ title: "", x: p.x, y: p.y, width: 128, icon: "" });
+        revealNode(node, pan);
+        // Placed empty: open the picker on it right away.
+        if (node) setTimeout(() => openIconPickerFor(node.id), pan ? 500 : 60);
+        return;
+      }
+      case "link": {
+        const p = placeFor(at, 240, 90);
+        revealNode(
+          await app.addBlueprintCardVariant({
+            title: action.title,
+            x: p.x,
+            y: p.y,
+            width: 240,
+            refKind: action.refKind,
+            refId: action.refId,
+          }),
+          pan,
+        );
+        return;
+      }
+      case "checklist": {
+        const p = placeFor(at, 240, 140);
+        revealNode(
+          await app.addBlueprintCardVariant({
+            title: "Checklist",
+            description: CHECKLIST_SEED,
+            x: p.x,
+            y: p.y,
+          }),
+          pan,
+        );
+        return;
+      }
+      case "frame": {
+        const FRAME_W = 420;
+        const FRAME_H = 300;
+        let c = at;
+        if (!c && svelteFlowEl) {
+          const rect = svelteFlowEl.getBoundingClientRect();
+          c = screenToFlow(rect.left + rect.width / 2, rect.top + rect.height / 2);
+        }
+        if (!c) return;
+        revealNode(await app.addBlueprintFrame(c.x - FRAME_W / 2, c.y - FRAME_H / 2, FRAME_W, FRAME_H), pan);
+        return;
+      }
+      default: {
+        const p = placeFor(at, 200, 40);
+        revealNode(await app.addBlueprintDecorative(action.kind, "", p.x, p.y), pan);
+      }
+    }
+  }
+
+  // ----- icon picker (for icon nodes) -----
+  let iconPick = $state<{ nodeId: number; left: number; top: number } | null>(null);
+
+  // Stable (handed to every icon node's data): position the picker under the tile.
+  function openIconPicker(nodeId: number, anchor: DOMRect) {
+    if (presenting) return;
+    closeMenus();
+    edgePop = null;
+    const W = 300;
+    const H = 300;
+    iconPick = {
+      nodeId,
+      left: Math.max(8, Math.min(anchor.left + anchor.width / 2 - W / 2, window.innerWidth - W - 8)),
+      top: anchor.bottom + 8 + H > window.innerHeight ? Math.max(8, anchor.top - H - 8) : anchor.bottom + 8,
+    };
+  }
+  function openIconPickerFor(nodeId: number) {
+    const tile = svelteFlowEl?.querySelector(`.svelte-flow__node[data-id="${nodeId}"] .bp-icon-tile`);
+    if (tile) openIconPicker(nodeId, tile.getBoundingClientRect());
+  }
+  async function pickIcon(icon: string) {
+    if (!iconPick) return;
+    const { nodeId } = iconPick;
+    iconPick = null;
+    await app.setBlueprintCardIcon(nodeId, icon);
+    // A new icon node has no name yet: go straight to typing it.
+    const node = app.blueprintNodes.find((n) => n.id === nodeId);
+    if (node && !node.title.trim()) {
+      setTimeout(() => window.dispatchEvent(new CustomEvent("bp-icon-name", { detail: nodeId })), 30);
+    }
+  }
+
+  // Close popovers on a press outside them.
+  function onWindowPointerDown(e: PointerEvent) {
+    const t = e.target as Element | null;
+    if ((addOpen || addAt) && !t?.closest(".bp-add-host")) {
+      closeMenus();
+      addSpot = null;
+    }
+    if (iconPick && !t?.closest(".bp-ipick-host, .bp-icon-tile")) iconPick = null;
+    if (edgePop && !t?.closest(".bp-epop, .bp-edge-label-row, .svelte-flow__edge")) void closeEdgePop();
   }
 
   // ----- paste images onto the canvas -----
@@ -641,22 +909,32 @@
     if (paths.length === 0) return null;
     let stroke = "#b1b1b7";
     let inner = "";
+    let usesArrow = false;
     for (const p of paths) {
       const d = p.getAttribute("d");
       if (!d) continue;
       const cs = getComputedStyle(p);
       if (cs.stroke && cs.stroke !== "none") stroke = cs.stroke;
       const width = cs.strokeWidth || "1";
+      // Sprint 86: line styles. Dashed/dotted edges keep their dashes, solid
+      // ones stay solid, and arrow heads are redrawn with a local marker.
       const dash =
         cs.strokeDasharray && cs.strokeDasharray !== "none"
-          ? cs.strokeDasharray
-          : "6 4";
-      inner += `<path d="${d}" fill="none" stroke="${stroke}" stroke-width="${width}" stroke-dasharray="${dash}"/>`;
+          ? ` stroke-dasharray="${cs.strokeDasharray}"`
+          : "";
+      const cap = cs.strokeLinecap && cs.strokeLinecap !== "butt" ? ` stroke-linecap="${cs.strokeLinecap}"` : "";
+      const end = p.getAttribute("marker-end") ? ' marker-end="url(#bpx-arrow)"' : "";
+      const start = p.getAttribute("marker-start") ? ' marker-start="url(#bpx-arrow)"' : "";
+      if (end || start) usesArrow = true;
+      inner += `<path d="${d}" fill="none" stroke="${stroke}" stroke-width="${width}"${dash}${cap}${end}${start}/>`;
     }
     if (!inner) return null;
+    const defs = usesArrow
+      ? `<defs><marker id="bpx-arrow" viewBox="-10 -10 20 20" markerWidth="16" markerHeight="16" markerUnits="userSpaceOnUse" orient="auto-start-reverse" refX="0" refY="0"><polyline points="-5,-4 0,0 -5,4 -5,-4" fill="${stroke}" stroke="${stroke}" stroke-linejoin="round"/></marker></defs>`
+      : "";
     return (
       `<svg xmlns="http://www.w3.org/2000/svg" width="${outW * 2}" height="${outH * 2}" ` +
-      `viewBox="${bounds.x} ${bounds.y} ${bounds.width} ${bounds.height}">${inner}</svg>`
+      `viewBox="${bounds.x} ${bounds.y} ${bounds.width} ${bounds.height}">${defs}${inner}</svg>`
     );
   }
 
@@ -834,9 +1112,37 @@
       : "radial-gradient(circle at 50% -10%, #eef2fb 0%, #dde5f3 72%)",
   );
 
+  // Presenter steps (Sprint 86): connections with a step number play in
+  // order. 0 = overview (nothing dimmed); each step lights its connection(s)
+  // and their two ends. Steps may repeat (they light up together).
+  let playStep = $state(0);
+  let steps = $derived(
+    [...new Set(app.blueprintEdges.map((e) => e.step).filter((n): n is number => n !== null))].sort(
+      (a, b) => a - b,
+    ),
+  );
+  let playLabel = $derived(
+    app.blueprintEdges
+      .filter((e) => e.step === playStep && e.label)
+      .map((e) => e.label)
+      .join(" · "),
+  );
+  function stepBy(delta: number) {
+    if (steps.length === 0) return;
+    const i = steps.indexOf(playStep); // -1 at overview
+    const next = i + delta;
+    playStep = next < 0 ? 0 : next >= steps.length ? steps[steps.length - 1] : steps[next];
+  }
+
   function togglePresenting() {
     presenting = !presenting;
-    if (presenting) exportMode = false;
+    playStep = 0;
+    if (presenting) {
+      exportMode = false;
+      closeMenus();
+      edgePop = null;
+      iconPick = null;
+    }
   }
 
   function onWindowKey(e: KeyboardEvent) {
@@ -844,7 +1150,31 @@
       importOpen = false;
       return;
     }
-    if (e.key === "Escape" && presenting) presenting = false;
+    if (e.key === "Escape" && (addOpen || addAt || iconPick || edgePop)) {
+      closeMenus();
+      addSpot = null;
+      iconPick = null;
+      edgePop = null;
+      return;
+    }
+    if (presenting && steps.length > 0) {
+      const t = e.target as HTMLElement | null;
+      const typing = t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable);
+      if (!typing && (e.key === "ArrowRight" || e.key === " ")) {
+        e.preventDefault();
+        stepBy(1);
+        return;
+      }
+      if (!typing && e.key === "ArrowLeft") {
+        e.preventDefault();
+        stepBy(-1);
+        return;
+      }
+    }
+    if (e.key === "Escape" && presenting) {
+      if (playStep > 0) playStep = 0;
+      else presenting = false;
+    }
   }
 
   // ----- import diagram (text → connected cards) -----
@@ -976,7 +1306,7 @@
         const s = keyToId.get(e.from);
         const t = keyToId.get(e.to);
         if (!s || !t || s === t) continue;
-        const ek = `${s} ${t}`;
+        const ek = `${s}\u0000${t}`;
         if (madeEdge.has(ek)) continue;
         madeEdge.add(ek);
         try {
@@ -1058,16 +1388,18 @@
     "inline-flex items-center gap-1.5 rounded-md border border-neutral-300/70 bg-white/90 px-2.5 py-1.5 text-xs font-medium text-neutral-700 shadow-sm backdrop-blur hover:bg-neutral-100 dark:border-neutral-700/70 dark:bg-neutral-900/85 dark:text-neutral-200 dark:hover:bg-neutral-800";
 </script>
 
-<svelte:window onkeydown={onWindowKey} onpaste={onCanvasPaste} />
+<svelte:window onkeydown={onWindowKey} onpaste={onCanvasPaste} onpointerdown={onWindowPointerDown} />
 
 <div
   bind:this={svelteFlowEl}
   class="relative h-full w-full bg-neutral-50 dark:bg-neutral-950"
   class:bp-presenting={presenting}
+  class:bp-stepping={presenting && playStep > 0}
   style={presenting ? `background: ${stageBg};` : ""}
   role="application"
   aria-label="Blueprint canvas"
   onpointermove={(e) => (lastPointer = { x: e.clientX, y: e.clientY })}
+  ondblclick={onCanvasDblClick}
   onclickcapture={(e) => {
     // Presenter view is read-only: swallow clicks before they reach a node's
     // click-to-edit / remove handlers. Scope this to NODE clicks only — the
@@ -1095,9 +1427,9 @@
           {app.selectedBlueprint?.title ?? "Blueprint"}
         </p>
         <p>
-          Add a <strong>Card</strong> (top-right) for each part of your design,
-          then drag from one card's edge to another to connect them. Cards
-          connect from any side — flow left→right or top→bottom.
+          <strong>Double-click</strong> anywhere (or use <strong>Add</strong>,
+          top-right) to place a card, a shape, an icon or a linked item, then
+          drag from one element's edge to another to connect them.
         </p>
       </div>
     </div>
@@ -1107,6 +1439,8 @@
     bind:nodes={flowNodes}
     bind:edges={flowEdges}
     {nodeTypes}
+    {edgeTypes}
+    zoomOnDoubleClick={false}
     fitView
     fitViewOptions={{ maxZoom: 1, padding: 0.3 }}
     minZoom={0.3}
@@ -1194,69 +1528,42 @@
     {/if}
   </div>
 
-  <!-- Add-affordance cluster (top-right) -->
+  <!-- Top-right: one Add menu + Import (Sprint 86, option B of the mockup) -->
   {#if !exportMode && !presenting}
     <div class="absolute right-4 top-4 z-20 flex items-start gap-2">
-      <button
-        type="button"
-        class="inline-flex items-center gap-1.5 rounded-md border border-sky-300/70 bg-sky-50/90 px-2.5 py-1.5 text-xs font-semibold text-sky-800 shadow-sm backdrop-blur hover:bg-sky-100 dark:border-sky-800/70 dark:bg-sky-950/70 dark:text-sky-200 dark:hover:bg-sky-900"
-        onclick={handleAddCard}
-        title="Add card"
-      >
-        <svg viewBox="0 0 20 20" fill="currentColor" class="h-4 w-4">
-          <path fill-rule="evenodd" d="M10 3a1 1 0 011 1v5h5a1 1 0 110 2h-5v5a1 1 0 11-2 0v-5H4a1 1 0 110-2h5V4a1 1 0 011-1z" clip-rule="evenodd"/>
-        </svg>
-        Card
-      </button>
-      <button
-        type="button"
-        class={addBtn}
-        onclick={handleAddFrame}
-        title="Add frame — a labeled box to group a diagram"
-      >
-        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" class="h-4 w-4">
-          <rect x="3" y="4.5" width="14" height="11" rx="1.5" stroke-dasharray="3 2"/>
-        </svg>
-        Frame
-      </button>
-      <button
-        type="button"
-        class={addBtn}
-        onclick={() => handleAddDecorative("title")}
-        title="Add header"
-      >
-        <svg viewBox="0 0 20 20" fill="currentColor" class="h-4 w-4">
-          <path d="M4 3a1 1 0 011 1v5h10V4a1 1 0 112 0v12a1 1 0 11-2 0v-5H5v5a1 1 0 11-2 0V4a1 1 0 011-1z"/>
-        </svg>
-        Header
-      </button>
-      <button
-        type="button"
-        class="inline-flex items-center gap-1.5 rounded-md border border-amber-300/70 bg-amber-50/90 px-2.5 py-1.5 text-xs font-medium text-amber-800 shadow-sm backdrop-blur hover:bg-amber-100 dark:border-amber-800/70 dark:bg-amber-950/70 dark:text-amber-200 dark:hover:bg-amber-900"
-        onclick={() => handleAddDecorative("text")}
-        title="Add text"
-      >
-        <svg viewBox="0 0 20 20" fill="currentColor" class="h-4 w-4">
-          <path d="M4 4a2 2 0 012-2h10a2 2 0 012 2v9.586a1 1 0 01-.293.707l-3.414 3.414A1 1 0 0111.586 18H6a2 2 0 01-2-2V4zm10 11h2v-2h-2v2z" />
-        </svg>
-        Text
-      </button>
-      <button
-        type="button"
-        class={addBtn}
-        onclick={() => handleAddDecorative("comment")}
-        title="Add comment"
-      >
-        <svg viewBox="0 0 20 20" fill="currentColor" class="h-4 w-4">
-          <path fill-rule="evenodd" d="M3 4a2 2 0 012-2h10a2 2 0 012 2v8a2 2 0 01-2 2h-3.586l-2.707 2.707A1 1 0 017 16v-2H5a2 2 0 01-2-2V4zm4 4a1 1 0 100 2h6a1 1 0 100-2H7z" clip-rule="evenodd"/>
-        </svg>
-        Comment
-      </button>
+      <div class="bp-add-host relative">
+        <button
+          type="button"
+          class="inline-flex items-center gap-1.5 rounded-md border border-sky-300/70 bg-sky-50/90 px-2.5 py-1.5 text-xs font-semibold text-sky-800 shadow-sm backdrop-blur hover:bg-sky-100 dark:border-sky-800/70 dark:bg-sky-950/70 dark:text-sky-200 dark:hover:bg-sky-900"
+          class:ring-2={addOpen}
+          class:ring-sky-400={addOpen}
+          aria-haspopup="menu"
+          aria-expanded={addOpen}
+          onclick={() => {
+            addAt = null;
+            addSpot = null;
+            addOpen = !addOpen;
+          }}
+          title="Add a card, shape, icon, linked item, checklist or layout element (or double-click the canvas)"
+        >
+          <svg viewBox="0 0 20 20" fill="currentColor" class="h-4 w-4">
+            <path fill-rule="evenodd" d="M10 3a1 1 0 011 1v5h5a1 1 0 110 2h-5v5a1 1 0 11-2 0v-5H4a1 1 0 110-2h5V4a1 1 0 011-1z" clip-rule="evenodd"/>
+          </svg>
+          Add
+          <span class="text-[9px] opacity-60">▾</span>
+        </button>
+        {#if addOpen}
+          <div class="absolute right-0 top-[calc(100%+6px)] z-30">
+            <BlueprintAddMenu onPick={runAdd} />
+          </div>
+        {/if}
+      </div>
       <span class="h-7 w-px self-center bg-neutral-200/80 dark:bg-neutral-700/80"></span>
       <button
         type="button"
         class="inline-flex items-center gap-1.5 rounded-md border border-emerald-300/70 bg-emerald-50/90 px-2.5 py-1.5 text-xs font-semibold text-emerald-800 shadow-sm backdrop-blur hover:bg-emerald-100 dark:border-emerald-800/70 dark:bg-emerald-950/70 dark:text-emerald-200 dark:hover:bg-emerald-900"
         onclick={() => {
+          closeMenus();
           importOpen = true;
         }}
         title="Import a diagram from text (boxes + connections)"
@@ -1267,6 +1574,23 @@
         </svg>
         Import
       </button>
+    </div>
+  {/if}
+
+  <!-- Double-click menu: the same Add menu at the cursor; a dot marks the spot. -->
+  {#if addAt}
+    {#if addSpot}
+      <span class="bp-add-spot" style="left: {addSpot.left}px; top: {addSpot.top}px;"></span>
+    {/if}
+    <div class="bp-add-host absolute z-40" style="left: {addAt.left}px; top: {addAt.top}px;">
+      <BlueprintAddMenu onPick={runAdd} />
+    </div>
+  {/if}
+
+  <!-- Icon picker for an icon node -->
+  {#if iconPick}
+    <div class="bp-ipick-host fixed z-50" style="left: {iconPick.left}px; top: {iconPick.top}px;">
+      <BlueprintIconPicker onPick={pickIcon} />
     </div>
   {/if}
 
@@ -1325,7 +1649,9 @@
   {#if presenting}
     <div class="absolute left-1/2 top-4 z-40 flex -translate-x-1/2 items-center gap-2">
       <span class="rounded-md bg-neutral-900/75 px-3 py-1.5 text-xs text-white backdrop-blur dark:bg-neutral-100/85 dark:text-neutral-900">
-        Presenter view — hover a box to spotlight it
+        {steps.length > 0
+          ? "Presenter view — → / Space plays the steps, ← goes back"
+          : "Presenter view — hover a box to spotlight it"}
       </span>
       <button
         type="button"
@@ -1338,6 +1664,29 @@
         </svg>
         Exit
       </button>
+    </div>
+  {/if}
+
+  <!-- Presenter step player (Sprint 86) -->
+  {#if presenting && steps.length > 0}
+    <div class="bp-player absolute bottom-6 left-1/2 z-40 -translate-x-1/2">
+      <button type="button" onclick={() => stepBy(-1)} disabled={playStep === 0} aria-label="Previous step">◀</button>
+      <span class="bp-player-lbl">
+        {#if playStep === 0}
+          Overview <em>{steps.length} step{steps.length === 1 ? "" : "s"}</em>
+        {:else}
+          Step {steps.indexOf(playStep) + 1} of {steps.length}{#if playLabel}<em>{playLabel}</em>{/if}
+        {/if}
+      </span>
+      <button
+        type="button"
+        onclick={() => stepBy(1)}
+        disabled={playStep === steps[steps.length - 1]}
+        aria-label="Next step">▶</button
+      >
+      {#if playStep > 0}
+        <button type="button" class="bp-player-x" onclick={() => (playStep = 0)} title="Back to the overview">✕</button>
+      {/if}
     </div>
   {/if}
 
@@ -1400,32 +1749,86 @@
     </div>
   {/if}
 
-  <!-- Floating edge-label editor -->
-  {#if edgeLabelEdit}
+  <!-- Connection popover: label · style · step · delete (Sprint 86) -->
+  {#if edgePop && poppedEdge}
     <div
-      class="fixed z-50 flex items-center gap-1"
-      style="left: {edgeLabelEdit.x - 92}px; top: {edgeLabelEdit.y - 16}px;"
+      bind:this={edgePopEl}
+      class="bp-epop fixed z-50"
+      style="left: {Math.max(8, Math.min(edgePop.x - 150, (typeof window !== 'undefined' ? window.innerWidth : 1200) - 308))}px; top: {Math.max(8, Math.min(edgePop.y + 14, (typeof window !== 'undefined' ? window.innerHeight : 800) - 260))}px;"
+      role="dialog"
+      aria-label="Connection"
     >
-      <input
-        bind:this={edgeLabelInput}
-        bind:value={edgeLabelEdit.draft}
-        onblur={commitEdgeLabel}
-        onkeydown={onEdgeLabelKey}
-        class="w-40 rounded-md border border-sky-300 bg-white px-2 py-1 text-xs shadow-lg outline-none focus:ring-2 focus:ring-sky-500/30 dark:border-sky-700 dark:bg-neutral-900 dark:text-neutral-100"
-        placeholder="Edge label…"
-      />
-      <button
-        type="button"
-        class="flex h-6 w-6 items-center justify-center rounded-md border border-red-300/70 bg-white text-red-500 shadow-lg transition-colors hover:bg-red-50 dark:border-red-800/70 dark:bg-neutral-900 dark:hover:bg-red-950/40"
-        title="Delete this connection"
-        aria-label="Delete this connection"
-        onmousedown={(e) => e.preventDefault()}
-        onclick={deleteEditedEdge}
-      >
-        <svg viewBox="0 0 20 20" fill="currentColor" class="h-3.5 w-3.5">
-          <path fill-rule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zm-1 6a1 1 0 012 0v6a1 1 0 11-2 0V8zm4 0a1 1 0 112 0v6a1 1 0 11-2 0V8z" clip-rule="evenodd"/>
-        </svg>
-      </button>
+      <label class="bp-epop-row">
+        <span class="bp-epop-k">Label</span>
+        <input
+          bind:this={edgeLabelInput}
+          bind:value={edgePop.draft}
+          onblur={() => void commitEdgeLabel()}
+          onkeydown={onEdgeLabelKey}
+          placeholder="e.g. calls, writes, on error"
+        />
+      </label>
+      <div class="bp-epop-row">
+        <span class="bp-epop-k">Style</span>
+        <div class="bp-epop-seg" role="group" aria-label="Line style">
+          {#each EDGE_STYLES as st (st.id ?? "animated")}
+            <button
+              type="button"
+              aria-pressed={(poppedEdge.style ?? null) === st.id}
+              title={st.label}
+              aria-label={st.label}
+              onclick={() => setStyle(st.id)}
+            >
+              <svg viewBox="0 0 30 18" aria-hidden="true">
+                <path d={st.path} fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-dasharray={st.dash ?? "none"} />
+                {#if st.end}<path d="M22 5l5 4-5 4z" fill="currentColor" />{/if}
+                {#if st.start}<path d="M8 5l-5 4 5 4z" fill="currentColor" />{/if}
+              </svg>
+            </button>
+          {/each}
+        </div>
+      </div>
+      <div class="bp-epop-row">
+        <span class="bp-epop-k">Step</span>
+        <div class="bp-epop-step">
+          <button
+            type="button"
+            aria-label="Lower step"
+            disabled={!poppedEdge.step || poppedEdge.step <= 1}
+            onclick={() => setStep((poppedEdge?.step ?? 2) - 1)}>−</button
+          >
+          <span class="bp-epop-num">{poppedEdge.step ?? "–"}</span>
+          <button
+            type="button"
+            aria-label="Raise step"
+            onclick={() => setStep(poppedEdge?.step ? poppedEdge.step + 1 : nextFreeStep())}>+</button
+          >
+          {#if !poppedEdge.step}
+            <button type="button" class="bp-epop-link" onclick={() => setStep(nextFreeStep())}>
+              Next free ({nextFreeStep()})
+            </button>
+          {:else}
+            <button type="button" class="bp-epop-link" onclick={() => setStep(null)}>Remove</button>
+          {/if}
+        </div>
+      </div>
+      <div class="bp-epop-foot">
+        <span class="bp-epop-hint">Steps play in order in Presenter (▶ bottom-left)</span>
+        <button
+          type="button"
+          class="bp-epop-del"
+          class:confirm={edgePop.confirmDelete}
+          onmousedown={(e) => e.preventDefault()}
+          onclick={deleteEditedEdge}
+        >
+          {edgePop.confirmDelete ? "Yes, delete" : "Delete…"}
+        </button>
+        {#if edgePop.confirmDelete}
+          <button type="button" class="bp-epop-keep" onclick={() => edgePop && (edgePop.confirmDelete = false)}>
+            Keep
+          </button>
+        {/if}
+      </div>
     </div>
   {/if}
 </div>
@@ -1492,11 +1895,11 @@
       opacity 180ms ease,
       filter 180ms ease;
   }
-  :global(.bp-presenting:has(.svelte-flow__node:hover) .svelte-flow__node) {
+  :global(.bp-presenting:not(.bp-stepping):has(.svelte-flow__node:hover) .svelte-flow__node) {
     opacity: 0.22;
     filter: saturate(0.8);
   }
-  :global(.bp-presenting .svelte-flow__node:hover) {
+  :global(.bp-presenting:not(.bp-stepping) .svelte-flow__node:hover) {
     opacity: 1 !important;
     filter: drop-shadow(0 10px 26px rgba(0, 0, 0, 0.3)) !important;
     z-index: 60 !important;
@@ -1535,6 +1938,294 @@
   :global(.bp-presenting .svelte-flow__node [class*="-remove"]),
   :global(.bp-presenting .svelte-flow__node .bp-card-colors) {
     display: none !important;
+  }
+
+  /* ----- Sprint 86: connection labels, step badges, step playback ----- */
+  /* Our edge label host carries the step badge + label chip itself, so the
+     generic chip styling above must not box it. */
+  :global(.svelte-flow__edge-label.bp-edge-label-host) {
+    padding: 0;
+    box-shadow: none !important;
+    background: transparent;
+    overflow: visible;
+    max-width: none;
+  }
+  :global(.bp-edge-label-row) {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    cursor: pointer;
+  }
+  :global(.bp-edge-chip) {
+    max-width: 220px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    padding: 2px 8px;
+    border-radius: 9999px;
+    font-size: 10px;
+    font-weight: 600;
+    background: #fff;
+    color: rgb(38, 38, 38);
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.08);
+  }
+  :global(.svelte-flow.dark .bp-edge-chip) {
+    background: rgb(30, 30, 30);
+    color: rgb(229, 229, 229);
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.14);
+  }
+  :global(.bp-step-badge) {
+    min-width: 20px;
+    height: 20px;
+    padding: 0 5px;
+    box-sizing: border-box;
+    display: inline-grid;
+    place-items: center;
+    border-radius: 9999px;
+    font-size: 11px;
+    font-weight: 800;
+    color: #fff;
+    background: var(--accent, #2563eb);
+    box-shadow: 0 0 0 2px #fff;
+  }
+  :global(.svelte-flow.dark .bp-step-badge) {
+    box-shadow: 0 0 0 2px rgb(10, 10, 10);
+  }
+  :global(.bp-presenting .svelte-flow__node.bp-step-dim) {
+    opacity: 0.16;
+    filter: saturate(0.6);
+  }
+  :global(.bp-presenting .svelte-flow__node.bp-step-hot) {
+    filter: drop-shadow(0 10px 26px rgba(0, 0, 0, 0.28));
+  }
+  :global(.bp-presenting .svelte-flow__edge) {
+    transition: opacity 180ms ease;
+  }
+  :global(.bp-presenting .svelte-flow__edge.bp-step-dim) {
+    opacity: 0.12;
+  }
+  :global(.bp-presenting .svelte-flow__edge.bp-step-hot .svelte-flow__edge-path) {
+    stroke: var(--accent, #2563eb);
+    stroke-width: 2.5;
+  }
+  :global(.bp-edge-label-row) {
+    transition: opacity 180ms ease;
+  }
+  :global(.bp-edge-label-row.bp-label-dim) {
+    opacity: 0.12;
+  }
+  :global(.bp-edge-label-row.bp-label-hot .bp-step-badge) {
+    transform: scale(1.15);
+  }
+
+  /* Where a double-click will drop the new element. */
+  .bp-add-spot {
+    position: absolute;
+    z-index: 39;
+    width: 12px;
+    height: 12px;
+    margin: -6px 0 0 -6px;
+    border-radius: 50%;
+    background: var(--accent, #2563eb);
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent, #2563eb) 22%, transparent);
+    pointer-events: none;
+  }
+
+  /* Connection popover */
+  .bp-epop {
+    width: 300px;
+    box-sizing: border-box;
+    display: grid;
+    gap: 10px;
+    padding: 12px;
+    border-radius: 12px;
+    background: #fff;
+    color: rgb(23, 23, 23);
+    border: 1px solid rgba(0, 0, 0, 0.1);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.16);
+    font-size: 12px;
+  }
+  :global(html.dark) .bp-epop {
+    background: rgb(28, 28, 31);
+    color: rgb(229, 229, 229);
+    border-color: rgba(255, 255, 255, 0.1);
+  }
+  .bp-epop-row {
+    display: grid;
+    grid-template-columns: 44px 1fr;
+    align-items: center;
+    gap: 8px;
+  }
+  .bp-epop-k {
+    font-size: 11px;
+    font-weight: 600;
+    color: rgb(120, 124, 132);
+  }
+  .bp-epop input {
+    width: 100%;
+    box-sizing: border-box;
+    border-radius: 7px;
+    border: 1px solid rgba(0, 0, 0, 0.14);
+    padding: 5px 8px;
+    font: inherit;
+    background: transparent;
+    color: inherit;
+    outline: none;
+  }
+  .bp-epop input:focus {
+    border-color: var(--accent, #2563eb);
+  }
+  :global(html.dark) .bp-epop input {
+    border-color: rgba(255, 255, 255, 0.16);
+  }
+  .bp-epop-seg {
+    display: flex;
+    border: 1px solid rgba(0, 0, 0, 0.12);
+    border-radius: 8px;
+    overflow: hidden;
+  }
+  :global(html.dark) .bp-epop-seg {
+    border-color: rgba(255, 255, 255, 0.14);
+  }
+  .bp-epop-seg button {
+    flex: 1;
+    display: grid;
+    place-items: center;
+    padding: 4px 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+    color: rgb(120, 124, 132);
+  }
+  .bp-epop-seg button + button {
+    border-left: 1px solid rgba(0, 0, 0, 0.08);
+  }
+  .bp-epop-seg button[aria-pressed="true"] {
+    background: color-mix(in srgb, var(--accent, #2563eb) 14%, transparent);
+    color: var(--accent, #2563eb);
+  }
+  .bp-epop-seg svg {
+    width: 30px;
+    height: 18px;
+  }
+  .bp-epop-step {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .bp-epop-step > button:not(.bp-epop-link) {
+    width: 26px;
+    height: 26px;
+    border-radius: 7px;
+    border: 1px solid rgba(0, 0, 0, 0.14);
+    background: none;
+    cursor: pointer;
+    color: inherit;
+    font-size: 14px;
+    line-height: 1;
+  }
+  .bp-epop-step > button:disabled {
+    opacity: 0.35;
+    cursor: default;
+  }
+  :global(html.dark) .bp-epop-step > button:not(.bp-epop-link) {
+    border-color: rgba(255, 255, 255, 0.16);
+  }
+  .bp-epop-num {
+    min-width: 20px;
+    text-align: center;
+    font-weight: 800;
+    font-size: 13px;
+  }
+  .bp-epop-link {
+    margin-left: auto;
+    border: 0;
+    background: none;
+    cursor: pointer;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--accent, #2563eb);
+  }
+  .bp-epop-foot {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding-top: 8px;
+    border-top: 1px solid rgba(0, 0, 0, 0.07);
+  }
+  :global(html.dark) .bp-epop-foot {
+    border-top-color: rgba(255, 255, 255, 0.08);
+  }
+  .bp-epop-hint {
+    flex: 1;
+    font-size: 10.5px;
+    color: rgb(140, 144, 152);
+  }
+  .bp-epop-del,
+  .bp-epop-keep {
+    border-radius: 7px;
+    padding: 4px 9px;
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .bp-epop-del {
+    border: 1px solid rgba(220, 38, 38, 0.35);
+    background: none;
+    color: rgb(220, 38, 38);
+  }
+  .bp-epop-del.confirm {
+    background: rgb(220, 38, 38);
+    color: #fff;
+  }
+  .bp-epop-keep {
+    border: 1px solid rgba(0, 0, 0, 0.14);
+    background: none;
+    color: inherit;
+  }
+
+  /* Presenter step player */
+  .bp-player {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 5px;
+    border-radius: 9999px;
+    background: rgba(23, 23, 23, 0.88);
+    color: #fff;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+    backdrop-filter: blur(8px);
+  }
+  .bp-player button {
+    width: 30px;
+    height: 30px;
+    border-radius: 9999px;
+    border: 0;
+    background: rgba(255, 255, 255, 0.12);
+    color: inherit;
+    cursor: pointer;
+    font-size: 11px;
+  }
+  .bp-player button:disabled {
+    opacity: 0.3;
+    cursor: default;
+  }
+  .bp-player .bp-player-x {
+    background: none;
+    opacity: 0.7;
+  }
+  .bp-player-lbl {
+    padding: 0 12px;
+    font-size: 12.5px;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .bp-player-lbl em {
+    font-style: normal;
+    font-weight: 500;
+    opacity: 0.65;
+    margin-left: 8px;
   }
 
   .bp-crop {
