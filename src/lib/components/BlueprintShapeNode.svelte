@@ -31,6 +31,7 @@
     return isDark ? `hsl(${hue} 26% 15%)` : `hsl(${hue} 75% 97%)`;
   });
 
+  let downAt: { x: number; y: number } | null = null;
   let editing = $state(false);
   let draft = $state("");
   let input: HTMLInputElement | undefined = $state();
@@ -98,7 +99,12 @@
         class="bp-shape-title"
         role="textbox"
         tabindex="0"
-        onclick={startEdit}
+        onpointerdown={(e) => (downAt = { x: e.clientX, y: e.clientY })}
+        onclick={(e) => {
+          // A drag that started on the name must not open the editor.
+          if (downAt && Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) > 4) return;
+          startEdit(e);
+        }}
         onkeydown={(e) => e.key === "Enter" && startEdit(e)}
       >
         {data.title.trim() || "Untitled"}

@@ -30,6 +30,17 @@
   let content = $derived(iconContent(data.icon));
   let tile: HTMLButtonElement | undefined = $state();
 
+  // The whole node drags (tile and name included). A press that moved is a
+  // drag, so its trailing click must not open the picker or the name editor.
+  let downAt: { x: number; y: number } | null = null;
+  function onDown(e: PointerEvent) {
+    downAt = { x: e.clientX, y: e.clientY };
+  }
+  function wasDrag(e: MouseEvent): boolean {
+    if (!downAt) return false;
+    return Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) > 4;
+  }
+
   let editing = $state(false);
   let draft = $state("");
   let input: HTMLInputElement | undefined = $state();
@@ -65,10 +76,12 @@
   <button
     bind:this={tile}
     type="button"
-    class="bp-icon-tile nodrag"
+    class="bp-icon-tile"
     class:empty={!content}
-    title={content ? "Change the icon" : "Choose an icon"}
+    title={content ? "Click to change the icon · drag to move" : "Click to choose an icon · drag to move"}
+    onpointerdown={onDown}
     onclick={(e) => {
+      if (wasDrag(e)) return;
       e.stopPropagation();
       if (tile) data.onPickIcon(data.nodeId, tile.getBoundingClientRect());
     }}
@@ -103,7 +116,10 @@
       class:placeholder={!data.title.trim()}
       role="textbox"
       tabindex="0"
-      onclick={startEdit}
+      onpointerdown={onDown}
+      onclick={(e) => {
+        if (!wasDrag(e)) startEdit(e);
+      }}
       onkeydown={(e) => e.key === "Enter" && startEdit(e)}
     >
       {data.title.trim() || "Name"}
@@ -145,7 +161,7 @@
     display: grid;
     place-items: center;
     padding: 0;
-    cursor: pointer;
+    cursor: grab;
     border: none;
     color: var(--bp-accent);
     background: #fff;
