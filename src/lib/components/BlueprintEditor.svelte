@@ -18,7 +18,7 @@
     type NodeTypes,
   } from "@xyflow/svelte";
   import { toPng } from "html-to-image";
-  import { save } from "@tauri-apps/plugin-dialog";
+  import { confirm, save } from "@tauri-apps/plugin-dialog";
   import { app } from "$lib/stores/app.svelte";
   import {
     saveBinaryFile,
@@ -357,6 +357,50 @@
     );
   }
 
+  // Every delete asks first (Sprint 86) — the × on any element and the
+  // Backspace / Delete keys both come through here. Connections removed only
+  // because their element goes count as part of that element.
+  const KIND_NAME: Record<string, string> = {
+    bpCard: "card",
+    bpShape: "shape",
+    bpIcon: "icon",
+    bpLinked: "linked item",
+    bpFrame: "frame",
+    textNote: "text",
+    comment: "comment",
+    title: "header",
+  };
+  async function onBeforeDelete(args: { nodes: Node[]; edges: Edge[] }): Promise<boolean> {
+    const { nodes, edges } = args;
+    if (nodes.length === 0 && edges.length === 0) return false;
+    const nodeIds = new Set(nodes.map((n) => n.id));
+    const ownEdges = edges.filter((e) => !nodeIds.has(e.source) && !nodeIds.has(e.target));
+    const attached = edges.length - ownEdges.length;
+    let what: string;
+    if (nodes.length === 1 && ownEdges.length === 0) {
+      const n = nodes[0];
+      const d = n.data as { title?: string; content?: string };
+      const name = (d.title ?? d.content ?? "").trim();
+      what = `this ${KIND_NAME[n.type ?? ""] ?? "element"}${name ? ` "${name.length > 40 ? name.slice(0, 40) + "…" : name}"` : ""}`;
+    } else if (nodes.length === 0) {
+      what = ownEdges.length === 1 ? "this connection" : `${ownEdges.length} connections`;
+    } else {
+      const parts = [`${nodes.length} element${nodes.length === 1 ? "" : "s"}`];
+      if (ownEdges.length) parts.push(`${ownEdges.length} connection${ownEdges.length === 1 ? "" : "s"}`);
+      what = parts.join(" and ");
+    }
+    const extra =
+      attached > 0
+        ? ` ${nodes.length === 1 ? "Its" : "Their"} ${attached} connection${attached === 1 ? "" : "s"} will be removed too.`
+        : "";
+    return confirm(`Delete ${what}?${extra}`, {
+      title: "Delete from blueprint?",
+      kind: "warning",
+      okLabel: "Delete",
+      cancelLabel: "Keep",
+    });
+  }
+
   function onDelete(args: { nodes: Node[]; edges: Edge[] }) {
     for (const e of args.edges) {
       const id = Number(e.id);
@@ -539,7 +583,7 @@
     const node = t.closest(".svelte-flow__node");
     const isFrameInterior =
       node?.classList.contains("svelte-flow__node-bpFrame") &&
-      !t.closest(".bp-frame-label, .bp-frame-input, .bp-frame-remove, .bp-frame-resize-handle, .bp-frame-resize-line");
+      !t.closest(".bp-frame-grab, .bp-frame-label, .bp-frame-input, .bp-frame-remove, .bp-frame-resize-handle, .bp-frame-resize-line");
     if (
       (node && !isFrameInterior) ||
       t.closest(
@@ -1468,6 +1512,7 @@
     onconnect={onConnect}
     onconnectstart={() => (connecting = true)}
     onconnectend={() => (connecting = false)}
+    onbeforedelete={onBeforeDelete}
     ondelete={onDelete}
     onedgeclick={presenting ? undefined : onEdgeClick}
     deleteKey={presenting ? [] : ["Backspace", "Delete"]}
@@ -1889,6 +1934,7 @@
   :global(.svelte-flow .svelte-flow__node.svelte-flow__node-bpFrame) {
     pointer-events: none;
   }
+  :global(.svelte-flow__node-bpFrame .bp-frame-grab),
   :global(.svelte-flow__node-bpFrame .bp-frame-label),
   :global(.svelte-flow__node-bpFrame .bp-frame-input),
   :global(.svelte-flow__node-bpFrame .bp-frame-remove),

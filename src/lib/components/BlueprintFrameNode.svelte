@@ -53,11 +53,24 @@
     void deleteElements({ nodes: [{ id }] });
   }
 
+  // A drag that started on the label must not open the label editor.
+  let downAt: { x: number; y: number } | null = null;
+  function wasDrag(e: MouseEvent) {
+    return !!downAt && Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) > 4;
+  }
+
   let label = $derived(data.content?.trim() ? data.content : "Frame");
   let empty = $derived(!data.content?.trim());
 </script>
 
 <div class="bp-frame" class:bp-frame-selected={selected}>
+  <!-- Grab zones (Sprint 86): the frame's interior lets clicks through to the
+       canvas and the cards on it, so it is moved by its top bar or its edges.
+       Placed before the resizer so the resize grips stay on top. -->
+  <div class="bp-frame-grab bp-frame-grab-top" title="Drag to move the frame"></div>
+  <div class="bp-frame-grab bp-frame-grab-l"></div>
+  <div class="bp-frame-grab bp-frame-grab-r"></div>
+  <div class="bp-frame-grab bp-frame-grab-b"></div>
   <NodeResizer
     minWidth={160}
     minHeight={120}
@@ -83,7 +96,11 @@
       type="button"
       class="bp-frame-label"
       class:bp-frame-label-empty={empty}
-      onclick={startEdit}
+      title="Click to rename · drag to move"
+      onpointerdown={(e) => (downAt = { x: e.clientX, y: e.clientY })}
+      onclick={(e) => {
+        if (!wasDrag(e)) startEdit(e);
+      }}
     >
       {label}
     </button>
@@ -124,6 +141,39 @@
     box-shadow: 0 0 0 2px hsl(215 40% 55% / 0.5);
   }
 
+  .bp-frame-grab {
+    position: absolute;
+    cursor: grab;
+  }
+  .bp-frame-grab-top {
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 32px;
+    border-radius: 12px 12px 0 0;
+  }
+  .bp-frame-grab-l,
+  .bp-frame-grab-r {
+    top: 32px;
+    bottom: 0;
+    width: 10px;
+  }
+  .bp-frame-grab-l {
+    left: 0;
+  }
+  .bp-frame-grab-r {
+    right: 0;
+  }
+  .bp-frame-grab-b {
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 10px;
+  }
+  .bp-frame:hover .bp-frame-grab-top {
+    background: hsl(215 30% 55% / 0.06);
+  }
+
   .bp-frame-label,
   .bp-frame-input {
     position: absolute;
@@ -138,7 +188,7 @@
     letter-spacing: -0.01em;
     color: hsl(215 25% 38%);
     outline: none;
-    cursor: text;
+    cursor: grab;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
