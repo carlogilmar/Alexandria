@@ -534,9 +534,16 @@
     if (presenting || exportMode || importOpen) return;
     const t = e.target as Element | null;
     if (!t || !t.closest(".svelte-flow")) return;
+    // A frame's empty interior counts as canvas (you add things inside a
+    // frame); its label / × / resize grips don't.
+    const node = t.closest(".svelte-flow__node");
+    const isFrameInterior =
+      node?.classList.contains("svelte-flow__node-bpFrame") &&
+      !t.closest(".bp-frame-label, .bp-frame-input, .bp-frame-remove, .bp-frame-resize-handle, .bp-frame-resize-line");
     if (
+      (node && !isFrameInterior) ||
       t.closest(
-        ".svelte-flow__node, .svelte-flow__edge, .svelte-flow__edge-label, .svelte-flow__controls, .svelte-flow__minimap, .svelte-flow__panel, .svelte-flow__nodesselection",
+        ".svelte-flow__edge, .svelte-flow__edge-label, .svelte-flow__controls, .svelte-flow__minimap, .svelte-flow__panel, .svelte-flow__nodesselection",
       )
     ) {
       return;
@@ -555,6 +562,10 @@
     addSpot = { left: e.clientX - r.left, top: e.clientY - r.top };
   }
   let addSpot = $state<{ left: number; top: number } | null>(null);
+
+  // Connection dots stay hidden until you hover or select an element; while a
+  // connection is being dragged, every element shows its dots (Sprint 86).
+  let connecting = $state(false);
 
   // Top-left for an element of size w×h: centred on the double-click point,
   // else the usual cascade near the viewport centre.
@@ -646,8 +657,8 @@
     if (presenting) return;
     closeMenus();
     edgePop = null;
-    const W = 300;
-    const H = 300;
+    const W = 360;
+    const H = 470;
     iconPick = {
       nodeId,
       left: Math.max(8, Math.min(anchor.left + anchor.width / 2 - W / 2, window.innerWidth - W - 8)),
@@ -1393,6 +1404,8 @@
 <div
   bind:this={svelteFlowEl}
   class="relative h-full w-full bg-neutral-50 dark:bg-neutral-950"
+  class:bp-canvas={true}
+  class:bp-connecting={connecting}
   class:bp-presenting={presenting}
   class:bp-stepping={presenting && playStep > 0}
   style={presenting ? `background: ${stageBg};` : ""}
@@ -1453,6 +1466,8 @@
     elementsSelectable={!presenting}
     onnodedragstop={onNodeDragStop}
     onconnect={onConnect}
+    onconnectstart={() => (connecting = true)}
+    onconnectend={() => (connecting = false)}
     ondelete={onDelete}
     onedgeclick={presenting ? undefined : onEdgeClick}
     deleteKey={presenting ? [] : ["Backspace", "Delete"]}
@@ -1871,7 +1886,7 @@
      stay interactive (so the frame is still renamable / removable / resizable,
      and draggable by its label). Interior clicks fall through to the cards or
      the pane (so you can also pan through a frame). */
-  :global(.svelte-flow__node-bpFrame) {
+  :global(.svelte-flow .svelte-flow__node.svelte-flow__node-bpFrame) {
     pointer-events: none;
   }
   :global(.svelte-flow__node-bpFrame .bp-frame-label),
@@ -1938,6 +1953,23 @@
   :global(.bp-presenting .svelte-flow__node [class*="-remove"]),
   :global(.bp-presenting .svelte-flow__node .bp-card-colors) {
     display: none !important;
+  }
+
+  /* ----- Sprint 86: connection dots only when they're useful -----
+     Hidden by default (diagrams without connections stay clean), shown on
+     hover / selection, and on every element while dragging a connection.
+     Hidden dots still anchor existing connections and still accept a drop. */
+  :global(.bp-canvas .svelte-flow__node .svelte-flow__handle) {
+    opacity: 0;
+    transition: opacity 120ms ease;
+  }
+  :global(.bp-canvas .svelte-flow__node:hover .svelte-flow__handle),
+  :global(.bp-canvas .svelte-flow__node.selected .svelte-flow__handle),
+  :global(.bp-canvas.bp-connecting .svelte-flow__node .svelte-flow__handle) {
+    opacity: 1;
+  }
+  :global(.bp-presenting .svelte-flow__node .svelte-flow__handle) {
+    opacity: 0 !important;
   }
 
   /* ----- Sprint 86: connection labels, step badges, step playback ----- */

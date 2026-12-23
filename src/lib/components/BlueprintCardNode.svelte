@@ -2,7 +2,8 @@
   import { Handle, NodeResizer, Position, useSvelteFlow } from "@xyflow/svelte";
   import { app } from "$lib/stores/app.svelte";
   import { theme } from "$lib/stores/theme.svelte";
-  import { CARD_COLORS, cardAccent } from "$lib/cardColors";
+  import { CARD_COLORS, cardAccent, darkCardFill, isDarkCard } from "$lib/cardColors";
+  import BlueprintColorStrip from "$lib/components/BlueprintColorStrip.svelte";
   import { createMarkdownIt, toggleTaskInSource } from "$lib/markdownit";
   import { checklistProgress } from "$lib/blueprintElements";
 
@@ -108,7 +109,10 @@
     cardAccent(data.color) ?? (isDark ? "hsl(220 10% 45%)" : "hsl(220 10% 62%)"),
   );
   let hue = $derived(CARD_COLORS.find((c) => c.name === data.color)?.hue ?? null);
+  // Dark fills (Sprint 86): deep background, white text.
+  let darkFill = $derived(isDarkCard(data.color));
   let bg = $derived.by(() => {
+    if (darkFill) return darkCardFill(data.color, isDark) ?? "rgb(30,30,30)";
     if (hue === null || data.color === "gray") {
       return isDark ? "rgba(38, 38, 38, 0.96)" : "rgba(255, 255, 255, 0.96)";
     }
@@ -123,6 +127,7 @@
 <div
   class="bp-card"
   class:bp-card-selected={selected}
+  class:bp-card-dark={darkFill}
   class:bp-card-solo={!descHtml && !editingDesc && !data.imageUrl}
   style:--bp-accent={accent}
   style:background={bg}
@@ -225,38 +230,8 @@
   {/if}
 
   {#if selected}
-    <!-- Color strip: floats above the card while selected. -->
-    <div class="bp-card-colors nodrag">
-      {#each CARD_COLORS as c (c.name)}
-        <button
-          type="button"
-          class="bp-color-dot"
-          class:bp-color-dot-active={data.color === c.name}
-          style:background={cardAccent(c.name)}
-          title={c.name}
-          aria-label={`Color: ${c.name}`}
-          onclick={(e) => {
-            e.stopPropagation();
-            void app.setBlueprintCardColor(
-              data.nodeId,
-              data.color === c.name ? null : c.name,
-            );
-          }}
-        ></button>
-      {/each}
-      <button
-        type="button"
-        class="bp-color-dot bp-color-clear"
-        title="No color"
-        aria-label="Clear color"
-        onclick={(e) => {
-          e.stopPropagation();
-          void app.setBlueprintCardColor(data.nodeId, null);
-        }}
-      >
-        ×
-      </button>
-    </div>
+    <!-- Color strip (light tints + dark fills): floats above the card. -->
+    <BlueprintColorStrip nodeId={data.nodeId} color={data.color} />
   {/if}
 </div>
 
@@ -544,53 +519,54 @@
     color: rgb(248, 113, 113);
   }
 
-  .bp-card-colors {
-    position: absolute;
-    top: -34px;
-    left: 0;
-    display: flex;
-    gap: 4px;
-    padding: 5px 6px;
-    border-radius: 8px;
-    background: rgba(255, 255, 255, 0.95);
+  /* Dark fill: white text everywhere on the card. */
+  .bp-card-dark,
+  :global(html.dark) .bp-card-dark {
+    color: #fff;
     box-shadow:
-      0 2px 8px rgba(0, 0, 0, 0.12),
-      0 0 0 1px rgba(0, 0, 0, 0.08);
+      0 1px 3px rgba(0, 0, 0, 0.25),
+      0 0 0 1px rgba(255, 255, 255, 0.06);
   }
-  :global(html.dark) .bp-card-colors {
-    background: rgba(23, 23, 23, 0.95);
+  .bp-card-dark.bp-card-selected {
     box-shadow:
-      0 2px 8px rgba(0, 0, 0, 0.5),
-      0 0 0 1px rgba(255, 255, 255, 0.12);
+      0 1px 3px rgba(0, 0, 0, 0.25),
+      0 0 0 2px var(--bp-accent);
   }
-  .bp-color-dot {
-    width: 16px;
-    height: 16px;
-    border-radius: 50%;
-    border: 1px solid rgba(0, 0, 0, 0.15);
-    cursor: pointer;
-    padding: 0;
-    transition: transform 100ms;
+  .bp-card-dark .bp-card-desc {
+    opacity: 0.88;
   }
-  .bp-color-dot:hover {
-    transform: scale(1.2);
+  .bp-card-dark .bp-card-desc :global(a) {
+    color: #fff;
   }
-  .bp-color-dot-active {
-    outline: 2px solid rgba(0, 0, 0, 0.55);
-    outline-offset: 1px;
+  .bp-card-dark .bp-card-desc :global(table) {
+    background: rgba(255, 255, 255, 0.07);
   }
-  :global(html.dark) .bp-color-dot-active {
-    outline-color: rgba(255, 255, 255, 0.7);
+  .bp-card-dark .bp-card-desc :global(th),
+  .bp-card-dark .bp-card-desc :global(td) {
+    border-color: rgba(255, 255, 255, 0.2);
+    color: #fff;
   }
-  .bp-color-clear {
-    background: transparent;
-    color: rgba(0, 0, 0, 0.5);
-    font-size: 12px;
-    font-weight: 700;
-    line-height: 1;
+  .bp-card-dark .bp-card-desc :global(pre) {
+    background: rgba(255, 255, 255, 0.1);
   }
-  :global(html.dark) .bp-color-clear {
+  .bp-card-dark .bp-card-desc :global(:not(pre) > code) {
+    background: color-mix(in srgb, var(--bp-accent) 28%, transparent);
+    color: color-mix(in srgb, var(--bp-accent) 40%, white);
+    border-color: color-mix(in srgb, var(--bp-accent) 50%, transparent);
+  }
+  .bp-card-dark .bp-card-remove {
     color: rgba(255, 255, 255, 0.5);
+  }
+  .bp-card-dark .bp-card-remove:hover {
+    background: rgba(255, 255, 255, 0.12);
+    color: rgb(252, 165, 165);
+  }
+  .bp-card-dark .bp-card-adddesc {
+    color: #fff;
+    border-color: rgba(255, 255, 255, 0.4);
+  }
+  .bp-card-dark .bp-card-progress {
+    background: rgba(255, 255, 255, 0.15);
   }
 
   :global(.bp-card-resize-line) {

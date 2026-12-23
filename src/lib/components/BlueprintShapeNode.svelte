@@ -4,7 +4,7 @@
   import { Handle, NodeResizer, Position, useSvelteFlow } from "@xyflow/svelte";
   import { app } from "$lib/stores/app.svelte";
   import { theme } from "$lib/stores/theme.svelte";
-  import { CARD_COLORS, cardAccent } from "$lib/cardColors";
+  import { CARD_COLORS, cardAccent, darkCardFill, isDarkCard } from "$lib/cardColors";
   import { shapeGeometry } from "$lib/blueprintElements";
   import type { BlueprintShape } from "$lib/ipc";
   import BlueprintColorStrip from "$lib/components/BlueprintColorStrip.svelte";
@@ -26,7 +26,9 @@
     cardAccent(data.color) ?? (isDark ? "hsl(220 10% 55%)" : "hsl(220 10% 50%)"),
   );
   let hue = $derived(CARD_COLORS.find((c) => c.name === data.color)?.hue ?? null);
+  let darkFill = $derived(isDarkCard(data.color));
   let fill = $derived.by(() => {
+    if (darkFill) return darkCardFill(data.color, isDark) ?? "rgb(30,30,30)";
     if (hue === null || data.color === "gray") return isDark ? "rgb(38,38,38)" : "#ffffff";
     return isDark ? `hsl(${hue} 26% 15%)` : `hsl(${hue} 75% 97%)`;
   });
@@ -55,6 +57,7 @@
 <div
   class="bp-shape"
   class:selected
+  class:bp-shape-dark={darkFill}
   bind:clientWidth={w}
   bind:clientHeight={h}
   style:--bp-accent={accent}
@@ -136,6 +139,10 @@
   }
   :global(html.dark) .bp-shape {
     color: rgb(229, 229, 229);
+  }
+  .bp-shape-dark,
+  :global(html.dark) .bp-shape-dark {
+    color: #fff;
   }
   .bp-shape-svg {
     position: absolute;

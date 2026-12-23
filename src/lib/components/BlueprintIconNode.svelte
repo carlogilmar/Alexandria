@@ -5,7 +5,7 @@
   import { Handle, Position, useSvelteFlow } from "@xyflow/svelte";
   import { app } from "$lib/stores/app.svelte";
   import { theme } from "$lib/stores/theme.svelte";
-  import { cardAccent } from "$lib/cardColors";
+  import { cardAccent, darkCardFill, isDarkCard } from "$lib/cardColors";
   import { iconContent } from "$lib/blueprintElements";
   import BlueprintColorStrip from "$lib/components/BlueprintColorStrip.svelte";
 
@@ -28,6 +28,8 @@
     cardAccent(data.color) ?? (isDark ? "hsl(220 10% 55%)" : "hsl(220 10% 50%)"),
   );
   let content = $derived(iconContent(data.icon));
+  // Dark fill (Sprint 86): the tile turns deep, a concept icon turns white.
+  let tileBg = $derived(isDarkCard(data.color) ? darkCardFill(data.color, isDark) : null);
   let tile: HTMLButtonElement | undefined = $state();
 
   // The whole node drags (tile and name included). A press that moved is a
@@ -78,6 +80,8 @@
     type="button"
     class="bp-icon-tile"
     class:empty={!content}
+    class:dark-tile={!!tileBg && !!content}
+    style:background={content && tileBg ? tileBg : undefined}
     title={content ? "Click to change the icon · drag to move" : "Click to choose an icon · drag to move"}
     onpointerdown={onDown}
     onclick={(e) => {
@@ -178,6 +182,9 @@
   .selected .bp-icon-tile,
   .bp-icon-tile:hover {
     box-shadow: 0 0 0 2px var(--bp-accent);
+  }
+  .bp-icon-tile.dark-tile {
+    color: #fff;
   }
   .bp-icon-tile.empty {
     background: transparent;

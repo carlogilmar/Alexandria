@@ -49,7 +49,7 @@
   );
 </script>
 
-<div class="bp-ipick">
+<div class="bp-ipick nowheel">
   <div class="tabs">
     <button type="button" aria-pressed={tab === "emoji"} onclick={() => (tab = "emoji")}>Emoji</button>
     <button type="button" aria-pressed={tab === "concepts"} onclick={() => (tab = "concepts")}>Concepts</button>
@@ -85,10 +85,12 @@
 
 <style>
   .bp-ipick {
-    width: 300px;
+    width: 360px;
+    max-height: calc(100vh - 16px);
     box-sizing: border-box;
     padding: 8px;
-    display: grid;
+    display: flex;
+    flex-direction: column;
     gap: 8px;
     border-radius: 12px;
     background: #fff;
@@ -177,18 +179,23 @@
   :global(html.dark) .field {
     border-color: rgba(255, 255, 255, 0.14);
   }
+  /* All ~50 concept icons fit without inner scrolling on a normal window;
+     on a short one the grid scrolls (and wheel events stay here: nowheel). */
   .grid {
     display: grid;
-    grid-template-columns: repeat(6, 1fr);
-    gap: 4px;
-    max-height: 200px;
-    overflow: auto;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 2px;
+    min-height: 0;
+    max-height: min(400px, 60vh);
+    overflow-y: auto;
+    overscroll-behavior: contain;
   }
   .grid button {
     display: grid;
     justify-items: center;
     gap: 3px;
-    padding: 6px 0 4px;
+    padding: 6px 2px 4px;
+    min-height: 50px;
     border: 1px solid transparent;
     background: none;
     border-radius: 8px;
@@ -210,6 +217,8 @@
   .grid :global(svg) {
     width: 22px;
     height: 22px;
+    flex: none;
+    overflow: visible;
   }
   .foot {
     margin: 0;
