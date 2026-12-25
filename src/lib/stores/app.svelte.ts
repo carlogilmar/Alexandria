@@ -116,6 +116,10 @@ import {
   createFeedbackCard as createFeedbackCardIpc,
   updateFeedbackCard as updateFeedbackCardIpc,
   setFeedbackCardColor as setFeedbackCardColorIpc,
+  setFeedbackColumnColor as setFeedbackColumnColorIpc,
+  setFeedbackColumnIcon as setFeedbackColumnIconIpc,
+  setFeedbackColumnCollapsed as setFeedbackColumnCollapsedIpc,
+  setFeedbackCardIcon as setFeedbackCardIconIpc,
   setFeedbackCardTags as setFeedbackCardTagsIpc,
   moveFeedbackCard as moveFeedbackCardIpc,
   deleteFeedbackCard as deleteFeedbackCardIpc,
@@ -2279,6 +2283,39 @@ class AppStore {
     if (!n) return;
     await renameFeedbackColumnIpc(id, n);
     await this.refreshFeedbackColumns();
+  }
+
+  // Sprint 86: column looks. Optimistic, then the saved row replaces it.
+  private patchColumn(id: number, patch: Partial<FeedbackColumn>) {
+    this.feedbackColumns = this.feedbackColumns.map((c) => (c.id === id ? { ...c, ...patch } : c));
+  }
+  private async saveColumn(id: number, patch: Partial<FeedbackColumn>, run: () => Promise<FeedbackColumn>) {
+    this.patchColumn(id, patch);
+    try {
+      const saved = await run();
+      this.feedbackColumns = this.feedbackColumns.map((c) => (c.id === id ? saved : c));
+    } catch (e) {
+      this.setFlash(String(e));
+      await this.refreshFeedbackColumns();
+    }
+  }
+  setFeedbackColumnColor(id: number, color: string | null) {
+    return this.saveColumn(id, { color }, () => setFeedbackColumnColorIpc(id, color));
+  }
+  setFeedbackColumnIcon(id: number, icon: string | null) {
+    return this.saveColumn(id, { icon }, () => setFeedbackColumnIconIpc(id, icon));
+  }
+  setFeedbackColumnCollapsed(id: number, collapsed: boolean) {
+    return this.saveColumn(id, { collapsed }, () => setFeedbackColumnCollapsedIpc(id, collapsed));
+  }
+  async setFeedbackCardIcon(id: number, icon: string | null) {
+    this.feedbackCards = this.feedbackCards.map((c) => (c.id === id ? { ...c, icon } : c));
+    try {
+      await setFeedbackCardIconIpc(id, icon);
+    } catch (e) {
+      this.setFlash(String(e));
+    }
+    await this.refreshFeedbackCards();
   }
 
   async moveFeedbackColumn(id: number, left: boolean) {

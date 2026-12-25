@@ -9,7 +9,7 @@
     type BlueprintNode,
     type BlueprintEdge,
   } from "$lib/ipc";
-  import { cardAccent } from "$lib/cardColors";
+  import BlueprintReadonlyCanvas from "$lib/components/BlueprintReadonlyCanvas.svelte";
 
   type Kind = "note" | "blueprint" | "board";
   type PickItem = { kind: Kind; id: number; title: string; updatedAt: string };
@@ -89,77 +89,6 @@
         : "",
   );
   async function noop() {}
-
-  // A static, fit-to-width SVG OVERVIEW of a blueprint (read-only): cards at
-  // their saved positions + edges. No xyflow — just an at-a-glance reference.
-  function esc(s: string): string {
-    return s.replace(
-      /[&<>"]/g,
-      (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] ?? c,
-    );
-  }
-  function trunc(s: string, m: number): string {
-    return s.length > m ? s.slice(0, Math.max(1, m - 1)) + "…" : s;
-  }
-  let bpSvg = $derived.by(() => {
-    if (bpNodes.length === 0) return "";
-    const DW = 190;
-    const DH = 82;
-    const box = new Map<number, { n: BlueprintNode; w: number; h: number }>();
-    let minX = Infinity;
-    let minY = Infinity;
-    let maxX = -Infinity;
-    let maxY = -Infinity;
-    for (const n of bpNodes) {
-      const w = n.width ?? DW;
-      const h = n.height ?? DH;
-      box.set(n.id, { n, w, h });
-      minX = Math.min(minX, n.x);
-      minY = Math.min(minY, n.y);
-      maxX = Math.max(maxX, n.x + w);
-      maxY = Math.max(maxY, n.y + h);
-    }
-    const pad = 40;
-    const vb = `${minX - pad} ${minY - pad} ${maxX - minX + pad * 2} ${maxY - minY + pad * 2}`;
-    const dark = theme.resolved === "dark";
-    const cardBg = dark ? "#1b2333" : "#ffffff";
-    const stroke = dark ? "rgba(255,255,255,.18)" : "rgba(0,0,0,.16)";
-    const ink = dark ? "#e5e5e5" : "#171717";
-    const edgeC = dark ? "#94a3b8" : "#64748b";
-    const edges = bpEdges
-      .map((e) => {
-        const a = box.get(e.sourceId);
-        const b = box.get(e.targetId);
-        if (!a || !b) return "";
-        const x1 = a.n.x + a.w / 2;
-        const y1 = a.n.y + a.h / 2;
-        const x2 = b.n.x + b.w / 2;
-        const y2 = b.n.y + b.h / 2;
-        return `<path d="M${x1} ${y1} L${x2} ${y2}" stroke="${edgeC}" stroke-width="1.6" fill="none" marker-end="url(#bpref-a)"/>`;
-      })
-      .join("");
-    const nodes = bpNodes
-      .map((n) => {
-        const b = box.get(n.id)!;
-        const w = b.w;
-        const h = b.h;
-        if (n.kind === "frame")
-          return `<g><rect x="${n.x}" y="${n.y}" width="${w}" height="${h}" rx="8" fill="none" stroke="${edgeC}" stroke-dasharray="6 5"/><text x="${n.x + 8}" y="${n.y + 16}" font-size="12" fill="${edgeC}">${esc(trunc(n.content || n.title || "", 28))}</text></g>`;
-        if (n.kind === "card") {
-          const accent = cardAccent(n.color) || edgeC;
-          return (
-            `<g><rect x="${n.x}" y="${n.y}" width="${w}" height="${h}" rx="8" fill="${cardBg}" stroke="${stroke}"/>` +
-            `<rect x="${n.x}" y="${n.y}" width="4" height="${h}" rx="2" fill="${accent}"/>` +
-            `<text x="${n.x + 12}" y="${n.y + 24}" font-size="13" font-weight="650" fill="${ink}">${esc(trunc(n.title || "Untitled", Math.max(6, Math.floor(w / 8))))}</text></g>`
-          );
-        }
-        const txt = n.content || n.title || "";
-        return `<text x="${n.x}" y="${n.y + 14}" font-size="${n.kind === "title" ? 16 : 12}" font-weight="${n.kind === "title" ? 700 : 400}" fill="${ink}">${esc(trunc(txt, Math.max(8, Math.floor(w / 7))))}</text>`;
-      })
-      .join("");
-    const defs = `<defs><marker id="bpref-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="${edgeC}"/></marker></defs>`;
-    return `<svg viewBox="${vb}" preserveAspectRatio="xMidYMid meet" width="100%" style="max-height:100%">${defs}${edges}${nodes}</svg>`;
-  });
 
   function pick(item: PickItem) {
     app.openSplitRef(item.kind, item.id, item.title);
@@ -294,9 +223,10 @@
     {:else if loading && app.splitRef.kind === "blueprint"}
       <p class="p-6 text-sm text-neutral-400">Loading…</p>
     {:else if app.splitRef.kind === "blueprint"}
-      <div class="bp-ref flex h-full items-center justify-center p-2">
-        {@html bpSvg}
-      </div>
+      <!-- The real blueprint, read-only (Sprint 86; was a rough SVG sketch). -->
+      {#key app.splitRef.id}
+        <BlueprintReadonlyCanvas nodes={bpNodes} edges={bpEdges} />
+      {/key}
     {:else}
       <div class="px-2 py-2">
         {#key app.splitRef.kind + app.splitRef.id}
@@ -307,9 +237,3 @@
   </div>
 </div>
 
-<style>
-  .bp-ref :global(svg) {
-    max-width: 100%;
-    height: auto;
-  }
-</style>

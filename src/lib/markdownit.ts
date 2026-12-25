@@ -1749,19 +1749,23 @@ function addBoardEmbeds(md: MarkdownIt): void {
         tokens[i + 1].type === "inline" &&
         tokens[i + 2].type === "paragraph_close"
       ) {
-        // `{{board N}}` / `{{blueprint N}}`, or a bare `blueprint:N` alone on a
-        // line (what the blueprint's id chip copies since Sprint 86).
+        // `{{board N}}` / `{{blueprint N}}` / `{{note N}}`, or a bare
+        // `blueprint:N` / `note:N` alone on a line (what the id chips copy).
         const txt = tokens[i + 1].content.trim();
         const m =
-          /^\{\{\s*(board|blueprint)[\s:]+(\d+)\s*\}\}$/i.exec(txt) ??
-          /^(blueprint):(\d+)$/i.exec(txt);
+          /^\{\{\s*(board|blueprint|note)[\s:]+(\d+)\s*\}\}$/i.exec(txt) ??
+          /^(blueprint|note):(\d+)$/i.exec(txt);
         if (m) {
           const t = new state.Token("html_block", "", 0);
-          // `{{blueprint N}}` (Sprint 79) → a blueprint preview card.
+          // `{{blueprint N}}` (Sprint 79) → a blueprint preview card;
+          // `note:N` (Sprint 86) → a note preview card.
+          const kind = m[1].toLowerCase();
           t.content =
-            m[1].toLowerCase() === "blueprint"
+            kind === "blueprint"
               ? renderBlueprintRef(m[2], tokens[i].map)
-              : renderBoardEmbed(m[2]);
+              : kind === "note"
+                ? renderNoteRef(m[2], tokens[i].map)
+                : renderBoardEmbed(m[2]);
           t.block = true;
           tokens.splice(i, 3, t);
         }
@@ -1979,6 +1983,94 @@ export async function hydrateBlueprintRefs(el: HTMLElement): Promise<void> {
       );
     } catch {
       node.innerHTML = `<div class="md-bpref-err">Blueprint ${id} isn't available — it may have been deleted.</div>`;
+    }
+  }
+}
+
+// ── `note:N` alone on a line → a NOTE PREVIEW CARD (Sprint 86) ──
+// The note sibling of the blueprint card: same layout, blue instead of violet;
+// the thumbnail is a little "page" with the note's headings (or first lines).
+function renderNoteRef(idStr: string, map: [number, number] | null): string {
+  const id = parseInt(idStr, 10);
+  if (!Number.isFinite(id)) return "";
+  return withSourceRange(
+    `<div class="md-bpref md-noteref" data-noteref="${id}"><div class="md-bpref-loading">Loading note…</div></div>`,
+    map,
+  );
+}
+
+const NOTEREF_ICON =
+  '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 2.5h6.5L15.5 6.5v10a1 1 0 01-1 1H5a1 1 0 01-1-1v-13a1 1 0 011-1z"/><path d="M11.5 2.5v4h4M7 10.5h6M7 13.5h4"/></svg>';
+
+/** Plain text from markdown, for an excerpt: drops fences, markers, links. */
+function plainFromMarkdown(src: string): string {
+  return src
+    .replace(/^(```|~~~)[\s\S]*?^\1\s*$/gm, " ")
+    .replace(/^#{1,6}\s+>*\s*/gm, "")
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/\{\{[^}]*\}\}/g, "")
+    .replace(/<[^>]+>/g, "")
+    .replace(/^\s*(?:[-*+]|\d+[.)])\s+(\[[ xX]\]\s+)?/gm, "")
+    .replace(/^\s*>\s?(\[![A-Z]+\]\s*)?/gm, "")
+    .replace(/[*_~`=]{1,3}/g, "")
+    .replace(/:[a-z0-9-]+:/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function noteRefHtml(id: number, title: string, body: string, date: string, updatedAt: string): string {
+  const lines = body.split("\n");
+  let inFence = false;
+  const heads: { level: number; text: string }[] = [];
+  for (const l of lines) {
+    if (/^\s*(```|~~~)/.test(l)) inFence = !inFence;
+    if (inFence) continue;
+    const h = /^(#{1,3})\s+>*\s*(.+)$/.exec(l);
+    if (h) heads.push({ level: h[1].length, text: plainFromMarkdown(h[2]) });
+    if (heads.length >= 6) break;
+  }
+  const plain = plainFromMarkdown(body);
+  const words = plain ? plain.split(" ").length : 0;
+  const excerpt = plain.length > 180 ? plain.slice(0, 179).trimEnd() + "…" : plain;
+  // The thumbnail page: headings as an outline, else generic text lines.
+  const page = heads.length
+    ? heads
+        .map(
+          (h) =>
+            `<span class="md-noteref-h md-noteref-h${h.level}">${escHtml(h.text.length > 34 ? h.text.slice(0, 33) + "…" : h.text)}</span>`,
+        )
+        .join("")
+    : '<span class="md-noteref-line" style="width:92%"></span><span class="md-noteref-line" style="width:78%"></span><span class="md-noteref-line" style="width:86%"></span><span class="md-noteref-line" style="width:60%"></span>';
+  const when = relTime(updatedAt);
+  const meta = [`${words} word${words === 1 ? "" : "s"}`, date, when ? `edited ${when}` : ""]
+    .filter(Boolean)
+    .join(" · ");
+  return (
+    `<button type="button" class="md-bpref-card md-noteref-card" data-note-open="${id}" aria-label="Open note ${escHtml(title)}">` +
+    `<span class="md-bpref-thumb md-noteref-thumb"><span class="md-noteref-page">${page}</span></span>` +
+    `<span class="md-bpref-body">` +
+    `<span class="md-bpref-kind">${NOTEREF_ICON}Note</span>` +
+    `<span class="md-bpref-title">${escHtml(title || "Untitled note")}</span>` +
+    (excerpt ? `<span class="md-noteref-excerpt">${escHtml(excerpt)}</span>` : "") +
+    `<span class="md-bpref-meta">${escHtml(meta)}</span>` +
+    `<span class="md-bpref-open">Open note →</span>` +
+    `</span></button>`
+  );
+}
+
+export async function hydrateNoteRefs(el: HTMLElement): Promise<void> {
+  const nodes = Array.from(el.querySelectorAll<HTMLElement>(".md-noteref[data-noteref]"));
+  for (const node of nodes) {
+    const id = Number(node.dataset.noteref);
+    if (!Number.isFinite(id) || node.dataset.rendered === String(id)) continue;
+    node.dataset.rendered = String(id);
+    try {
+      const { noteById } = await import("$lib/ipc");
+      const n = await noteById(id);
+      node.innerHTML = noteRefHtml(id, n.title, n.body ?? "", n.date, n.updatedAt);
+    } catch {
+      node.innerHTML = `<div class="md-bpref-err">Note ${id} isn't available — it may have been deleted.</div>`;
     }
   }
 }

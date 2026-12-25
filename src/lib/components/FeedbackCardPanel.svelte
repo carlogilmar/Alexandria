@@ -3,6 +3,7 @@
   import { CARD_COLORS, cardAccent } from "$lib/cardColors";
   import { tagHue } from "$lib/badges";
   import TagBadges from "$lib/components/TagBadges.svelte";
+  import EmojiPick from "$lib/components/EmojiPick.svelte";
 
   type Props = { cardId: number };
   let { cardId }: Props = $props();
@@ -238,6 +239,14 @@
             onclick={() => setColor(c.name)}
           ></button>
         {/each}
+      </div>
+
+      <!-- Sprint 86: an emoji shown before the card's title on the board. -->
+      <h3 class="mb-1.5 text-xs font-medium uppercase tracking-widest text-neutral-400 dark:text-neutral-500">
+        Emoji {#if card.icon}<span class="ml-1 text-base normal-case tracking-normal">{card.icon}</span>{/if}
+      </h3>
+      <div class="mb-5">
+        <EmojiPick value={card.icon} onPick={(e) => card && app.setFeedbackCardIcon(card.id, e)} />
       </div>
 
       <h3 class="mb-1.5 text-xs font-medium uppercase tracking-widest text-neutral-400 dark:text-neutral-500">

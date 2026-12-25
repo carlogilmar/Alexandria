@@ -9,6 +9,7 @@
     hydrateMermaidBlocks,
     hydrateBoardEmbeds,
     hydrateBlueprintRefs,
+    hydrateNoteRefs,
     countWords,
     toggleTaskInSource,
     stepProgressInSource,
@@ -165,12 +166,14 @@
     hydrateMermaidBlocks(el, t);
     void hydrateBoardEmbeds(el);
     void hydrateBlueprintRefs(el);
+    void hydrateNoteRefs(el);
     hydrateStagesBlocks(el);
     hydrateDiagramBlocks(el);
     const mo = new MutationObserver(() => {
       hydrateMermaidBlocks(el, t);
       void hydrateBoardEmbeds(el);
       void hydrateBlueprintRefs(el);
+      void hydrateNoteRefs(el);
       hydrateStagesBlocks(el);
       hydrateDiagramBlocks(el);
     });
@@ -539,6 +542,15 @@
       const id = Number(bpCard.dataset.blueprintOpen);
       if (app.blueprints.some((b) => b.id === id)) void app.openBlueprint(id);
       else app.setFlash("That blueprint no longer exists");
+      return;
+    }
+    // `note:N` preview card (Sprint 86): open the note.
+    const noteCard = target.closest<HTMLElement>(".md-noteref-card[data-note-open]");
+    if (noteCard) {
+      e.preventDefault();
+      const id = Number(noteCard.dataset.noteOpen);
+      if (app.notes.some((n) => n.id === id)) void app.selectNote(id);
+      else app.setFlash("That note no longer exists");
       return;
     }
     // Embedded board header: open the board (read-only embed → jump to it).

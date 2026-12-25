@@ -80,6 +80,7 @@
   const DIAGRAM = "\n```diagram Diagram\n```\n";
   const BOARD = "\n{{board 1}}\n";
   const BLUEPRINT_REF = "\n{{blueprint 1}}\n";
+  const NOTE_REF = "\nnote:1\n";
   const SLIDES =
     "\n```slides Kickoff\n# The big idea\nthe smaller line under it\n---\n# Three bets\nReliability · Speed · Insight\n---\nThank you\n```\n";
   const LINKS =
@@ -117,6 +118,7 @@
     { id: "todo", label: "Checklist", icon: "☑", cat: "Lists & ideas", keywords: "task todo checkbox", snippet: "- [ ] " },
     { id: "list", label: "List of ideas", icon: "☰", cat: "Lists & ideas", keywords: "list ideas rows colored items simple notes brainstorm", snippet: LIST },
     { id: "blueprintref", label: "Blueprint card", icon: "◇", cat: "Lists & ideas", keywords: "blueprint reference embed card preview diagram link", snippet: BLUEPRINT_REF },
+    { id: "noteref", label: "Note card", icon: "▤", cat: "Lists & ideas", keywords: "note reference embed card preview link page", snippet: NOTE_REF },
     { id: "board", label: "Embed a board", icon: "▥", cat: "Lists & ideas", keywords: "board kanban feedback embed reference read-only columns cards", snippet: BOARD },
     { id: "links", label: "Reference list", icon: "🔗", cat: "Lists & ideas", keywords: "links references related entities notes blueprints boards list see also", snippet: LINKS },
     { id: "tracker", label: "Tracker (PRs, tickets, docs)", icon: "🧭", cat: "Lists & ideas", keywords: "tracker github pull request pr jira ticket confluence doc links work", snippet: TRACKER },

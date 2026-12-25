@@ -185,6 +185,66 @@ pub(crate) async fn rename_column(
     .ok_or_else(|| AppError::NotFound(format!("feedback column {id}")))
 }
 
+// ---- Sprint 86: column colour / emoji / collapsed, card emoji ----
+
+fn clean_opt(v: Option<&str>) -> Option<String> {
+    v.map(str::trim).filter(|s| !s.is_empty()).map(String::from)
+}
+
+pub(crate) async fn set_column_color(
+    pool: &SqlitePool,
+    id: i64,
+    color: Option<&str>,
+) -> AppResult<FeedbackColumn> {
+    sqlx::query_as::<_, FeedbackColumn>("UPDATE feedback_columns SET color = ?1 WHERE id = ?2 RETURNING *")
+        .bind(clean_opt(color))
+        .bind(id)
+        .fetch_optional(pool)
+        .await?
+        .ok_or_else(|| AppError::NotFound(format!("feedback column {id}")))
+}
+
+pub(crate) async fn set_column_icon(
+    pool: &SqlitePool,
+    id: i64,
+    icon: Option<&str>,
+) -> AppResult<FeedbackColumn> {
+    sqlx::query_as::<_, FeedbackColumn>("UPDATE feedback_columns SET icon = ?1 WHERE id = ?2 RETURNING *")
+        .bind(clean_opt(icon))
+        .bind(id)
+        .fetch_optional(pool)
+        .await?
+        .ok_or_else(|| AppError::NotFound(format!("feedback column {id}")))
+}
+
+pub(crate) async fn set_column_collapsed(
+    pool: &SqlitePool,
+    id: i64,
+    collapsed: bool,
+) -> AppResult<FeedbackColumn> {
+    sqlx::query_as::<_, FeedbackColumn>("UPDATE feedback_columns SET collapsed = ?1 WHERE id = ?2 RETURNING *")
+        .bind(collapsed)
+        .bind(id)
+        .fetch_optional(pool)
+        .await?
+        .ok_or_else(|| AppError::NotFound(format!("feedback column {id}")))
+}
+
+pub(crate) async fn set_card_icon(
+    pool: &SqlitePool,
+    id: i64,
+    icon: Option<&str>,
+) -> AppResult<FeedbackCard> {
+    sqlx::query_as::<_, FeedbackCard>(
+        "UPDATE feedback_cards SET icon = ?1, updated_at = datetime('now') WHERE id = ?2 RETURNING *",
+    )
+    .bind(clean_opt(icon))
+    .bind(id)
+    .fetch_optional(pool)
+    .await?
+    .ok_or_else(|| AppError::NotFound(format!("feedback card {id}")))
+}
+
 /// Reorder a column by swapping its `position` with the adjacent column
 /// (`left = true` → the one before it, else the one after). Returns the board's
 /// columns in their new order; a no-op at the end returns them unchanged.
@@ -248,7 +308,7 @@ pub(crate) async fn list_cards(
     board_id: i64,
 ) -> AppResult<Vec<FeedbackCardSummary>> {
     sqlx::query_as::<_, FeedbackCardSummary>(
-        "SELECT c.id, c.board_id, c.column_id, c.title, c.description, c.color, c.tags, c.position,
+        "SELECT c.id, c.board_id, c.column_id, c.title, c.description, c.color, c.tags, c.icon, c.position,
                 (SELECT COUNT(*) FROM feedback_card_comments cc WHERE cc.card_id = c.id) AS comment_count,
                 c.created_at, c.updated_at
            FROM feedback_cards c
@@ -591,6 +651,42 @@ pub async fn move_feedback_column(
 }
 
 #[tauri::command]
+pub async fn set_feedback_column_color(
+    state: State<'_, AppState>,
+    id: i64,
+    color: Option<String>,
+) -> AppResult<FeedbackColumn> {
+    set_column_color(&state.pool, id, color.as_deref()).await
+}
+
+#[tauri::command]
+pub async fn set_feedback_column_icon(
+    state: State<'_, AppState>,
+    id: i64,
+    icon: Option<String>,
+) -> AppResult<FeedbackColumn> {
+    set_column_icon(&state.pool, id, icon.as_deref()).await
+}
+
+#[tauri::command]
+pub async fn set_feedback_column_collapsed(
+    state: State<'_, AppState>,
+    id: i64,
+    collapsed: bool,
+) -> AppResult<FeedbackColumn> {
+    set_column_collapsed(&state.pool, id, collapsed).await
+}
+
+#[tauri::command]
+pub async fn set_feedback_card_icon(
+    state: State<'_, AppState>,
+    id: i64,
+    icon: Option<String>,
+) -> AppResult<FeedbackCard> {
+    set_card_icon(&state.pool, id, icon.as_deref()).await
+}
+
+#[tauri::command]
 pub async fn delete_feedback_column(state: State<'_, AppState>, id: i64) -> AppResult<()> {
     delete_column(&state.pool, id).await
 }
@@ -844,5 +940,28 @@ mod tests {
             .unwrap();
         assert_eq!(cols_left, 0);
         assert_eq!(comments, 0);
+    }
+
+    #[tokio::test]
+    async fn column_looks_and_card_icon_round_trip() {
+        let pool = test_pool().await;
+        let b = create_board(&pool, "Looks").await.unwrap();
+        let cols = list_columns(&pool, b.id).await.unwrap();
+        let col = &cols[0];
+        assert!(col.color.is_none() && col.icon.is_none() && !col.collapsed);
+        let c = set_column_color(&pool, col.id, Some("teal")).await.unwrap();
+        assert_eq!(c.color.as_deref(), Some("teal"));
+        let c = set_column_icon(&pool, col.id, Some(" 🚀 ")).await.unwrap();
+        assert_eq!(c.icon.as_deref(), Some("🚀"));
+        let c = set_column_collapsed(&pool, col.id, true).await.unwrap();
+        assert!(c.collapsed);
+        let c = set_column_icon(&pool, col.id, Some("")).await.unwrap();
+        assert!(c.icon.is_none(), "blank clears");
+
+        let card = create_card(&pool, col.id, "Ship it", "").await.unwrap();
+        let card = set_card_icon(&pool, card.id, Some("🔥")).await.unwrap();
+        assert_eq!(card.icon.as_deref(), Some("🔥"));
+        let listed = list_cards(&pool, b.id).await.unwrap();
+        assert_eq!(listed[0].icon.as_deref(), Some("🔥"));
     }
 }

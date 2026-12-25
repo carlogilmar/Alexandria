@@ -196,6 +196,10 @@ export type FeedbackColumn = {
   name: string;
   position: number;
   createdAt: string;
+  // Sprint 86
+  color: string | null;
+  icon: string | null;
+  collapsed: boolean;
 };
 
 export type FeedbackCard = {
@@ -209,6 +213,8 @@ export type FeedbackCard = {
   position: number;
   createdAt: string;
   updatedAt: string;
+  /** Sprint 86: an emoji before the title. */
+  icon: string | null;
 };
 
 export type FeedbackCardSummary = FeedbackCard & {
@@ -372,6 +378,15 @@ export const updateFeedbackCard = (
   title: string | null,
   description: string | null,
 ) => invoke<FeedbackCard>("update_feedback_card", { id, title, description });
+// Sprint 86: column colour / emoji / collapsed, card emoji.
+export const setFeedbackColumnColor = (id: number, color: string | null) =>
+  invoke<FeedbackColumn>("set_feedback_column_color", { id, color });
+export const setFeedbackColumnIcon = (id: number, icon: string | null) =>
+  invoke<FeedbackColumn>("set_feedback_column_icon", { id, icon });
+export const setFeedbackColumnCollapsed = (id: number, collapsed: boolean) =>
+  invoke<FeedbackColumn>("set_feedback_column_collapsed", { id, collapsed });
+export const setFeedbackCardIcon = (id: number, icon: string | null) =>
+  invoke<FeedbackCard>("set_feedback_card_icon", { id, icon });
 export const setFeedbackCardColor = (id: number, color: string | null) =>
   invoke<FeedbackCard>("set_feedback_card_color", { id, color });
 export const setFeedbackCardTags = (id: number, tags: string) =>

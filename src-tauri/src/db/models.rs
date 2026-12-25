@@ -402,6 +402,10 @@ pub struct FeedbackColumn {
     pub name: String,
     pub position: i64,
     pub created_at: String,
+    // Sprint 86 (migration 0040)
+    pub color: Option<String>,
+    pub icon: Option<String>,
+    pub collapsed: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
@@ -417,6 +421,8 @@ pub struct FeedbackCard {
     pub position: i64,
     pub created_at: String,
     pub updated_at: String,
+    // Sprint 86 (migration 0040): an emoji shown before the title.
+    pub icon: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, FromRow)]
@@ -429,6 +435,7 @@ pub struct FeedbackCardSummary {
     pub description: String,
     pub color: Option<String>,
     pub tags: String,
+    pub icon: Option<String>,
     pub position: i64,
     pub comment_count: i64,
     pub created_at: String,
